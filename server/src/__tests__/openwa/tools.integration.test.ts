@@ -31,6 +31,7 @@ import {
   heartbeatRuns,
   issueAttachments,
   issueAutonomyWindows,
+  issueComments,
   issues,
   projects,
   toolConnections,
@@ -415,6 +416,31 @@ describe("OpenWA agent tools (embedded Postgres + fake gateway)", () => {
     await expect(executeOpenwaTool(db, binding, "openwa_send", { chat: "+628444000222", text: "psst", idempotencyKey: randomUUID() })).resolves.toMatchObject({ state: "delivered" });
     await expect(executeOpenwaTool(db, binding, "openwa_send", { chat: GROUP, text: "psst", idempotencyKey: randomUUID() })).resolves.toMatchObject({ state: "delivered" });
     expect(t.gateway.sends.length).toBe(sends + 2);
+  });
+
+  it("records a delivered cross-chat send as a system comment on the target chat's live conversation issue", async () => {
+    const t = await setup();
+    const origin = await conversation(t, MEMBER);
+    const target = await conversation(t, GROUP);
+    await trigger(t, origin, { triggerClass: "other", role: "allowed" });
+    const binding = await run(t, origin, { triggerClass: "other" });
+    const commentsOn = (issueId: string) => db.select().from(issueComments).where(eq(issueComments.issueId, issueId));
+    await executeOpenwaTool(db, binding, "openwa_send", { text: "answer in origin", idempotencyKey: randomUUID() });
+    expect(await commentsOn(origin.issueId)).toHaveLength(0);
+    const key = randomUUID();
+    const args = { chat: GROUP, text: "see you at 10", idempotencyKey: key };
+    await executeOpenwaTool(db, binding, "openwa_send", args);
+    await executeOpenwaTool(db, binding, "openwa_send", args);
+    const recorded = await commentsOn(target.issueId);
+    expect(recorded).toHaveLength(1);
+    expect(recorded[0]).toMatchObject({ authorType: "system", authorAgentId: null, authorUserId: null });
+    expect(recorded[0]!.body).toContain("> see you at 10");
+    expect(recorded[0]!.body).toContain("sent the message below to this chat");
+    expect(await commentsOn(origin.issueId)).toHaveLength(0);
+    await db.update(chatConversations).set({ state: "completed" }).where(eq(chatConversations.id, target.id));
+    await executeOpenwaTool(db, binding, "openwa_send", { chat: GROUP, text: "after the chat closed", idempotencyKey: randomUUID() });
+    expect(await commentsOn(target.issueId)).toHaveLength(1);
+    await expect(executeOpenwaTool(db, binding, "openwa_send", { chat: "+628444000333", text: "no thread yet", idempotencyKey: randomUUID() })).resolves.toMatchObject({ state: "delivered" });
   });
 
   it("marks owners in openwa_find and lets an owner_absent run write to an owner DM", async () => {

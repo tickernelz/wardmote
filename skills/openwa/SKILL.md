@@ -128,6 +128,10 @@ act beyond the run's facts. Silence never approves anything.
 - A send to the origin chat marks the quoted trigger, or every visible pending
   trigger of this run, answered. Sending to another chat for a non-owner
   request needs an owner's approval first (Sender rules).
+- A delivered send to another chat is also written as a system comment on that
+  chat's live conversation issue (message kind, text, quote, mentions, message
+  ids and the origin task id), so that chat's next run reads it as context. The
+  comment never wakes anyone; a chat with no live conversation gets none.
 - Your final output is published to the origin chat once, quoting the oldest
   pending trigger in groups, unless this run already sent anything to that chat
   with `openwa_send` (even quoting just one message), called

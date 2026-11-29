@@ -67,6 +67,7 @@ import { openwaAttachmentLocalPaths, type OpenwaIngestedMedia, type OpenwaMediaS
 import { openwaChatKey, type OpenwaOutboundRegistry } from "./outbound.js";
 import { openwaCurrentOwnerUserId, openwaCurrentOwners, type OpenwaOwnerService } from "./owners.js";
 import { openwaOutsideAllowlistNeedsGrant, openwaResourceGroupActive } from "./policy.js";
+import { recordOpenwaCrossChatSendSafely } from "./cross-chat-record.js";
 import { markTriggersAnswered, recordOpenwaRunOutcome } from "./publication.js";
 import { openwaWidString } from "./receiver.js";
 import { redactOpenwaSecrets } from "./redact.js";
@@ -1294,6 +1295,24 @@ async function openwaSend(ctx: ToolContext, args: Args): Promise<Record<string, 
     metadata: { source: "tool", actionId: action.id, kind: planned.kind, messageIds: outcome.messageIds, quotedMessageId: quoteDropped ? null : quote, ...(quoteDropped ? { quoteDropped: true } : {}) },
     content: planned.text === null ? null : { text: planned.text },
   });
+  if (!target.isOrigin)
+    await recordOpenwaCrossChatSendSafely(
+      ctx.db,
+      {
+        companyId: ctx.endpoint.companyId,
+        endpointId: ctx.endpoint.id,
+        originIssueId: ctx.binding.issueId,
+        targetThreadIds: [chatRef(ctx, target.chatId), chatRef(ctx, target.chatKey)],
+        kind: planned.kind,
+        text: planned.text,
+        filename: typeof args.filename === "string" ? args.filename : null,
+        quotedMessageId: quoteDropped ? null : quote,
+        mentions: (mentions ?? []).map((mention) => ({ token: mention.token, name: mention.name })),
+        messageIds: outcome.messageIds,
+        sentAt: new Date(),
+      },
+      ctx.run.id,
+    );
   return { actionId: action.id, state: "delivered", ...receipt };
 }
 
