@@ -2587,6 +2587,7 @@ export {
   companySkillProjectScanSkippedSchema,
   companySkillProjectScanConflictSchema,
   companySkillProjectScanResultSchema,
+  COMPANY_SKILL_TAGLINE_MAX_LENGTH,
   companySkillCreateSchema,
   companySkillFileDetailSchema,
   companySkillFileUpdateSchema,

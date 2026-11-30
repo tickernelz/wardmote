@@ -91,9 +91,11 @@ import {
   normalizeSkillDraftSlug,
   skillAccentColor,
   skillCreateDraftToPayload,
+  skillCreateErrorMessage,
   splitCategoryDraft,
   type SkillCreateDraft,
 } from "../lib/skill-create";
+import { SkillTaglineField } from "../components/skill-studio/SkillTaglineField";
 import { SkillCardIcon } from "../components/SkillCardIcon";
 import { ImportSkillsFromProjectDialog } from "./skills/ImportSkillsFromProjectDialog";
 import { Button } from "@/components/ui/button";
@@ -1583,20 +1585,18 @@ function NewSkillWizard({
             placeholder="skill-shortname"
             className="h-9 font-mono"
           />
-          <Textarea
+          <SkillTaglineField
+            id="new-skill-tagline"
             value={draft.tagline}
-            onChange={(event) => {
-              const nextTagline = event.target.value;
+            onChange={(nextTagline) => {
               patchDraft({
                 tagline: nextTagline,
-                description: draft.description ? draft.description : nextTagline,
                 markdown: draft.markdown === defaultSkillMarkdown(draft.name, draft.tagline)
                   ? defaultSkillMarkdown(draft.name, nextTagline)
                   : draft.markdown,
               });
             }}
             placeholder="One-line promise for the skill"
-            className="min-h-20"
           />
         </div>
       ) : step === 1 ? (
@@ -4456,7 +4456,7 @@ export function CompanySkills() {
       });
     },
     onError: (error) => {
-      const message = error instanceof Error ? error.message : "Failed to create skill.";
+      const message = skillCreateErrorMessage(error);
       setCreateError(message);
       reportSkillError(error, "Skill creation failed", "Failed to create skill.", "Creating a skill");
     },

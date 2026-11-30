@@ -4,12 +4,15 @@ import type { ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import type {
-  CompanySkillDetail,
-  CompanySkillLastEditor,
-  CompanySkillListItem,
+import {
+  COMPANY_SKILL_TAGLINE_MAX_LENGTH,
+  companySkillCreateSchema,
+  type CompanySkillDetail,
+  type CompanySkillLastEditor,
+  type CompanySkillListItem,
 } from "@tickernelz/wardmote-shared";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ApiError } from "@/api/client";
 import { SkillStudio } from "./SkillStudio";
 
 const routeState = vi.hoisted(() => ({
@@ -404,6 +407,78 @@ describe("SkillStudio create mode", () => {
         categories: ["AI Tools", "Developer Experience"],
       }),
     );
+  });
+
+  it("locks the tagline at the server limit and counts its characters", async () => {
+    const node = await renderStudio();
+    await waitFor(() => expect(node.querySelector("#skill-tagline")).toBeTruthy());
+    const tagline = node.querySelector("#skill-tagline") as HTMLInputElement;
+    const pastedSkill = "---\nname: Odoo Diagnose\n---\n" + "Diagnose Odoo module failures. ".repeat(12);
+
+    expect(pastedSkill.length).toBeGreaterThan(COMPANY_SKILL_TAGLINE_MAX_LENGTH);
+    expect(tagline.maxLength).toBe(COMPANY_SKILL_TAGLINE_MAX_LENGTH);
+    expect(node.querySelector("#skill-tagline-hint")?.textContent).toContain("0/120");
+
+    await inputValue(node.querySelector("#skill-name") as HTMLInputElement, "Odoo Diagnose");
+    await inputValue(tagline, pastedSkill);
+
+    expect(tagline.value.length).toBe(COMPANY_SKILL_TAGLINE_MAX_LENGTH);
+    expect(tagline.value).not.toContain("\n");
+    expect(node.querySelector("#skill-tagline-hint")?.textContent).toContain("120/120");
+
+    await click(buttonsNamed(node, "Create skill")[0] as HTMLButtonElement);
+    await waitFor(() => expect(mockCompanySkillsApi.create).toHaveBeenCalled());
+
+    const payload = mockCompanySkillsApi.create.mock.calls[0]![1];
+    expect(payload.tagline).toBe(tagline.value);
+    expect(companySkillCreateSchema.safeParse(payload).success).toBe(true);
+  });
+
+  it("sends the whole tagline as the description, not its first keystroke", async () => {
+    const node = await renderStudio();
+    await waitFor(() => expect(node.querySelector("#skill-tagline")).toBeTruthy());
+    const tagline = node.querySelector("#skill-tagline") as HTMLInputElement;
+
+    await inputValue(node.querySelector("#skill-name") as HTMLInputElement, "Code Review");
+    await inputValue(tagline, "R");
+    await inputValue(tagline, "Review repository changes.");
+    await click(buttonsNamed(node, "Create skill")[0] as HTMLButtonElement);
+    await waitFor(() => expect(mockCompanySkillsApi.create).toHaveBeenCalled());
+
+    expect(mockCompanySkillsApi.create).toHaveBeenCalledWith(
+      "company-1",
+      expect.objectContaining({
+        tagline: "Review repository changes.",
+        description: "Review repository changes.",
+      }),
+    );
+  });
+
+  it("names the field the server rejected instead of a bare validation error", async () => {
+    const rejection = companySkillCreateSchema.safeParse({
+      name: "Odoo Diagnose",
+      tagline: "x".repeat(COMPANY_SKILL_TAGLINE_MAX_LENGTH + 1),
+    });
+    if (rejection.success) throw new Error("expected the schema to reject the body");
+    mockCompanySkillsApi.create.mockRejectedValueOnce(
+      new ApiError("Validation error", 400, { error: "Validation error", details: rejection.error.issues }),
+    );
+    const node = await renderStudio();
+    await waitFor(() => expect(node.querySelector("#skill-name")).toBeTruthy());
+    const tagline = node.querySelector("#skill-tagline") as HTMLInputElement;
+
+    await inputValue(node.querySelector("#skill-name") as HTMLInputElement, "Odoo Diagnose");
+    await click(buttonsNamed(node, "Create skill")[0] as HTMLButtonElement);
+
+    await waitFor(() => expect(node.querySelector('[role="alert"]')).toBeTruthy());
+    expect(node.querySelector('[role="alert"]')?.textContent).toBe("Tagline: use at most 120 characters");
+    expect(node.textContent).not.toContain("Validation error");
+    expect(tagline.getAttribute("aria-invalid")).toBe("true");
+
+    await inputValue(tagline, "Diagnose Odoo module failures.");
+
+    expect(node.querySelector('[role="alert"]')).toBeNull();
+    expect(tagline.getAttribute("aria-invalid")).toBe("false");
   });
 });
 

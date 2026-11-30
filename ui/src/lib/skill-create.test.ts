@@ -1,11 +1,18 @@
 import { describe, expect, it } from "vitest";
-import type { CompanySkillDetail } from "@tickernelz/wardmote-shared";
+import {
+  COMPANY_SKILL_TAGLINE_MAX_LENGTH,
+  companySkillCreateSchema,
+  type CompanySkillDetail,
+} from "@tickernelz/wardmote-shared";
+import { ApiError } from "@/api/client";
 import {
   buildBlankSkillDraft,
   buildForkSkillDraft,
+  clampSkillTagline,
   defaultSkillMarkdown,
   normalizeSkillDraftSlug,
   skillCreateDraftToPayload,
+  skillCreateErrorMessage,
   splitCategoryDraft,
 } from "./skill-create";
 
@@ -115,5 +122,80 @@ describe("skill create helpers", () => {
       forkedFromSkillId: null,
       markdown: defaultSkillMarkdown("Code Review", "Review repository changes."),
     });
+  });
+});
+
+describe("skill tagline limit", () => {
+  const pastedSkill = [
+    "---",
+    "name: Odoo Diagnose",
+    "description: Diagnose Odoo module failures before changing code.",
+    "---",
+    "",
+    "# Odoo Diagnose",
+    "",
+    "Use this skill when an Odoo module fails to install or upgrade.",
+  ].join("\n");
+
+  it("clamps pasted text to one line within the server limit", () => {
+    const clamped = clampSkillTagline(pastedSkill);
+
+    expect(pastedSkill.length).toBeGreaterThan(COMPANY_SKILL_TAGLINE_MAX_LENGTH);
+    expect(clamped.length).toBeLessThanOrEqual(COMPANY_SKILL_TAGLINE_MAX_LENGTH);
+    expect(clamped).not.toMatch(/[\r\n]/);
+    expect(clampSkillTagline("Short tagline")).toBe("Short tagline");
+  });
+
+  it("does not leave half of a surrogate pair at the cut", () => {
+    const clamped = clampSkillTagline("x".repeat(COMPANY_SKILL_TAGLINE_MAX_LENGTH - 1) + "\u{1F600}");
+
+    expect(clamped).toBe("x".repeat(COMPANY_SKILL_TAGLINE_MAX_LENGTH - 1));
+  });
+
+  it("never sends a tagline the server schema rejects", () => {
+    const payload = skillCreateDraftToPayload({
+      ...buildBlankSkillDraft(),
+      name: "Odoo Diagnose",
+      tagline: pastedSkill,
+      markdown: "",
+    });
+
+    expect(payload.tagline?.length).toBeLessThanOrEqual(COMPANY_SKILL_TAGLINE_MAX_LENGTH);
+    expect(companySkillCreateSchema.safeParse(payload).success).toBe(true);
+  });
+
+  it("clamps an over-long source tagline when forking", () => {
+    const draft = buildForkSkillDraft(skill({ id: "6f1d0f3e-2b7a-4c1e-9a43-7a0c5d1e2f10", tagline: pastedSkill }));
+
+    expect(draft.tagline.length).toBeLessThanOrEqual(COMPANY_SKILL_TAGLINE_MAX_LENGTH);
+    expect(companySkillCreateSchema.safeParse(skillCreateDraftToPayload(draft)).success).toBe(true);
+  });
+});
+
+describe("skillCreateErrorMessage", () => {
+  function rejected(body: Record<string, unknown>) {
+    const result = companySkillCreateSchema.safeParse(body);
+    if (result.success) throw new Error("expected the schema to reject the body");
+    return new ApiError("Validation error", 400, { error: "Validation error", details: result.error.issues });
+  }
+
+  it("names the field and the limit the server rejected", () => {
+    const error = rejected({ name: "Odoo Diagnose", tagline: "x".repeat(COMPANY_SKILL_TAGLINE_MAX_LENGTH + 1) });
+
+    expect(skillCreateErrorMessage(error)).toBe("Tagline: use at most 120 characters");
+  });
+
+  it("reports every rejected field once", () => {
+    const error = rejected({ name: "", tagline: "x".repeat(225), categories: [""] });
+
+    expect(skillCreateErrorMessage(error)).toBe(
+      "Name: required; Tagline: use at most 120 characters; Categories: required",
+    );
+  });
+
+  it("keeps other failures readable", () => {
+    expect(skillCreateErrorMessage(new ApiError('A company skill with slug "x" already exists.', 409, null)))
+      .toBe('A company skill with slug "x" already exists.');
+    expect(skillCreateErrorMessage("boom")).toBe("Failed to create skill.");
   });
 });
