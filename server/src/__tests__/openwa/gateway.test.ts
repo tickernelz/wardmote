@@ -198,6 +198,11 @@ describe("OpenWA gateway client requests", () => {
     ]);
   });
 
+  it("returns the capabilities a key blocks through deniedPermissions", async () => {
+    handler = (_req, res) => reply(res, 200, { valid: true, role: "operator", engineType: "baileys", deniedPermissions: ["messages:read"] });
+    expect(await client().validateKey()).toEqual({ valid: true, role: "operator", engineType: "baileys", deniedPermissions: ["messages:read"] });
+  });
+
   it("reads the gateway version from the public OpenAPI document", async () => {
     handler = (_req, res) => reply(res, 200, { openapi: "3.0.0", info: { title: "OpenWA API", version: "0.33.0" }, paths: {} });
     expect(await client().openApiVersion()).toBe("0.33.0");

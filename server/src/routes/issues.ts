@@ -8494,8 +8494,11 @@ export function issueRoutes(
     return rawId;
   }
 
-  async function resolveIssueFilterId(raw: unknown): Promise<string | undefined> {
-    return typeof raw === "string" && raw.trim().length > 0 ? resolveIssueRouteId(raw.trim()) : undefined;
+  async function resolveIssueFilterId(name: string, raw: unknown): Promise<string | undefined> {
+    if (typeof raw !== "string" || raw.trim().length === 0) return undefined;
+    const resolved = await resolveIssueRouteId(raw.trim());
+    if (!isUuidLike(resolved)) throw unprocessable(name + " must be an issue id or identifier");
+    return resolved;
   }
 
   async function resolveIssueProjectAndGoal(issue: {
@@ -9049,9 +9052,9 @@ export function issueRoutes(
       workspaceId: req.query.workspaceId as string | undefined,
       executionWorkspaceId: req.query.executionWorkspaceId as
         string | undefined,
-      parentId: await resolveIssueFilterId(req.query.parentId ?? req.query.parentIssueId),
-      descendantOf: await resolveIssueFilterId(req.query.descendantOf),
-      createdFromIssueId: await resolveIssueFilterId(req.query.createdFromIssueId),
+      parentId: await resolveIssueFilterId("parentId", req.query.parentId ?? req.query.parentIssueId),
+      descendantOf: await resolveIssueFilterId("descendantOf", req.query.descendantOf),
+      createdFromIssueId: await resolveIssueFilterId("createdFromIssueId", req.query.createdFromIssueId),
       labelId: labelIds.length > 0 ? labelIds : undefined,
       priority: priorities.length > 0 ? priorities : undefined,
       createdByAgentId,
@@ -9324,9 +9327,9 @@ export function issueRoutes(
       workspaceId: req.query.workspaceId as string | undefined,
       executionWorkspaceId: req.query.executionWorkspaceId as
         string | undefined,
-      parentId: await resolveIssueFilterId(req.query.parentId ?? req.query.parentIssueId),
-      descendantOf: await resolveIssueFilterId(req.query.descendantOf),
-      createdFromIssueId: await resolveIssueFilterId(req.query.createdFromIssueId),
+      parentId: await resolveIssueFilterId("parentId", req.query.parentId ?? req.query.parentIssueId),
+      descendantOf: await resolveIssueFilterId("descendantOf", req.query.descendantOf),
+      createdFromIssueId: await resolveIssueFilterId("createdFromIssueId", req.query.createdFromIssueId),
       labelId: req.query.labelId as string | undefined,
       originKind: req.query.originKind as string | undefined,
       originKindPrefix: req.query.originKindPrefix as string | undefined,

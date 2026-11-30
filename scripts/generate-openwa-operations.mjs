@@ -82,6 +82,7 @@ const TAG_RULES = {
       "SessionController_create",
       "SessionController_delete",
       "SessionController_forceKill",
+      "SessionController_getProxy",
       "SessionController_getQRCode",
       "SessionController_getStats",
       "SessionController_logout",
@@ -170,7 +171,7 @@ const ADMIN_ROLE = [
   "PluginsController_getConfigUi", "PluginsController_healthCheck", "PluginsController_install",
   "PluginsController_installFromUrl", "PluginsController_uninstall", "PluginsController_update",
   "PluginsController_updateConfig", "PluginsController_updateSessionConfig", "PluginsController_updateSessions",
-  "RedriveController_redriveInstance", "SessionController_updateProxy", "SettingsController_get",
+  "RedriveController_redriveInstance", "SessionController_getProxy", "SessionController_updateProxy", "SettingsController_get",
   "StatsController_getMessageStats", "StatsController_getOverview", "WebhooksListController_deliveryFailures",
   "WebhooksListController_redriveDeliveryFailures",
 ];
@@ -186,12 +187,12 @@ const UNSCOPED_KEY = [
   "PluginsController_getConfigUi", "PluginsController_healthCheck", "PluginsController_install",
   "PluginsController_installFromUrl", "PluginsController_uninstall", "PluginsController_update",
   "PluginsController_updateConfig", "PluginsController_updateSessions", "SessionController_create",
-  "SessionController_updateProxy", "SettingsController_get", "StatsController_getMessageStats",
+  "SessionController_getProxy", "SessionController_updateProxy", "SettingsController_get", "StatsController_getMessageStats",
   "StatsController_getOverview",
 ];
 
 const NO_KEY = [
-  "HealthController_check", "HealthController_liveness", "HealthController_readiness",
+  "BrowserSessionController_deleteSession", "HealthController_check", "HealthController_liveness", "HealthController_readiness",
   "InfraStatusController_healthCheck", "IngressController_receive_delete", "IngressController_receive_get",
   "IngressController_receive_head", "IngressController_receive_options", "IngressController_receive_patch",
   "IngressController_receive_post", "IngressController_receive_put",

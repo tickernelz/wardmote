@@ -1579,7 +1579,7 @@
       "getActorInfo"
     ],
     "permissions": [],
-    "boardGuard": "assertBoard@issues.ts:20079",
+    "boardGuard": "assertBoard@issues.ts:20082",
     "authorityCapability": null,
     "parameters": [
       {
@@ -14543,7 +14543,7 @@
       "getActorInfo"
     ],
     "permissions": [],
-    "boardGuard": "assertBoard@issues.ts:18802",
+    "boardGuard": "assertBoard@issues.ts:18805",
     "authorityCapability": null,
     "parameters": [
       {
@@ -26803,7 +26803,7 @@
       "getActorInfo"
     ],
     "permissions": [],
-    "boardGuard": "assertBoard@issues.ts:17662",
+    "boardGuard": "assertBoard@issues.ts:17665",
     "authorityCapability": null,
     "parameters": [
       {
@@ -38749,7 +38749,7 @@
       "requireBoardUserId"
     ],
     "permissions": [],
-    "boardGuard": "assertBoard@issues.ts:22027",
+    "boardGuard": "assertBoard@issues.ts:22030",
     "authorityCapability": null,
     "parameters": [
       {
@@ -39112,7 +39112,7 @@
       "getActorInfo"
     ],
     "permissions": [],
-    "boardGuard": "assertBoard@issues.ts:10309",
+    "boardGuard": "assertBoard@issues.ts:10312",
     "authorityCapability": null,
     "parameters": [
       {
@@ -41744,7 +41744,7 @@
       "assertIssueWriteInfluenceAllowed"
     ],
     "permissions": [],
-    "boardGuard": "assertBoard@issues.ts:9636",
+    "boardGuard": "assertBoard@issues.ts:9639",
     "authorityCapability": null,
     "parameters": [
       {
@@ -41805,7 +41805,7 @@
       "getActorInfo"
     ],
     "permissions": [],
-    "boardGuard": "assertBoard@issues.ts:17632",
+    "boardGuard": "assertBoard@issues.ts:17635",
     "authorityCapability": null,
     "parameters": [
       {
@@ -44053,7 +44053,7 @@
       "getActorInfo"
     ],
     "permissions": [],
-    "boardGuard": "assertBoard@issues.ts:20019",
+    "boardGuard": "assertBoard@issues.ts:20022",
     "authorityCapability": null,
     "parameters": [
       {
@@ -44519,7 +44519,7 @@
       "getActorInfo"
     ],
     "permissions": [],
-    "boardGuard": "assertBoard@issues.ts:18754",
+    "boardGuard": "assertBoard@issues.ts:18757",
     "authorityCapability": null,
     "parameters": [
       {
@@ -48723,7 +48723,7 @@
       "getActorInfo"
     ],
     "permissions": [],
-    "boardGuard": "assertBoard@issues.ts:11073",
+    "boardGuard": "assertBoard@issues.ts:11076",
     "authorityCapability": null,
     "parameters": [
       {
@@ -48849,7 +48849,7 @@
       "getActorInfo"
     ],
     "permissions": [],
-    "boardGuard": "assertBoard@issues.ts:17600",
+    "boardGuard": "assertBoard@issues.ts:17603",
     "authorityCapability": null,
     "parameters": [
       {

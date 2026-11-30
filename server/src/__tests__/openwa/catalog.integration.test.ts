@@ -51,6 +51,7 @@ const SELF_SESSION = new Set(["SessionController_logout", "SessionController_sto
 const SAFE = new Set(["GET", "HEAD", "OPTIONS"]);
 const SECRET_ISSUING = [
   "AuthController_create",
+  "BrowserSessionController_createSession",
   "IntegrationInstanceController_create",
   "IntegrationInstanceController_regenerate",
   "SessionController_requestPairingCode",
@@ -333,7 +334,7 @@ describe("OpenWA catalog, describe and call (embedded Postgres + fake gateway)",
     expect(outcomes.filter((entry) => entry.actual !== entry.expected)).toEqual([]);
     expect(outcomes.filter((entry) => (entry.actual === "dispatch") !== (entry.forwarded === 1))).toEqual([]);
     const counts = outcomes.reduce<Record<string, number>>((acc, entry) => ({ ...acc, [entry.actual]: (acc[entry.actual] ?? 0) + 1 }), {});
-    expect(counts).toEqual({ dispatch: 183, unavailable_on_engine: 14, self_session_requires_confirmation: 4, secret_issuing_operation: 5 });
+    expect(counts).toEqual({ dispatch: 185, unavailable_on_engine: 14, self_session_requires_confirmation: 4, secret_issuing_operation: 6 });
     const audited = await db
       .select({ count: sql<number>`count(*)::int` })
       .from(chatAuditEntries)

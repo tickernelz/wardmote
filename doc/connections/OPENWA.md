@@ -51,7 +51,11 @@ changes the gateway.
    [Gateway management](#gateway-management-from-wardmote)) whose
    `allowedSessions` contains only this agent's session. Leave `allowedChats`
    empty: a chat-restricted key disables live Socket.IO events and setup rejects
-   it. `allowedIps` may be used.
+   it. `allowedIps` may be used. Leave `deniedPermissions` free of
+   `messages:send`, `messages:read`, `chats:read`, `events:read` and
+   `sessions:read` (OpenWA 0.33.0 blocklist): setup rejects such a key with 422
+   `openwa_key_capability_denied`, and blocking `contacts:read` or `groups:read`
+   only adds a warning because group and contact lookups then fail.
 4. Optional: an unscoped **admin** key, only if you plan to enable gateway admin
    tools. Setup accepts it, and it is used only when **Gateway admin tools** is
    not `off`.
@@ -660,8 +664,11 @@ Every call is audited as `tool_called`.
 
 Source: `OPENWA_TOOLS`, `packages/shared/src/openwa-tools.ts:42`.
 
-**Catalog.** The pinned manifest has 209 operations for OpenWA 0.33.0: 52
-`read`, 25 `write`, 50 `wa_admin`, 82 `gateway_admin`. The catalog adds one
+**Catalog.** The pinned manifest has 209 operations for OpenWA 0.33.0: 51
+`read`, 25 `write`, 50 `wa_admin`, 83 `gateway_admin`. The dashboard cookie exchange
+(`BrowserSessionController_createSession`) is secret-issuing and never agent-callable;
+since 0.32.0 reading a session proxy needs an unscoped admin key, so
+`SessionController_getProxy` is `gateway_admin`. The catalog adds one
 `wardmote` entry, `wardmote.audit.list`, for owner runs only. Each entry carries a
 gate: `none` (reads), `reply_or_cross_chat_send` (writes that name a chat),
 `cross_chat_send`, `wa_admin`, `gateway_admin`, `owner_confirmation` or `owner_only`.
@@ -1221,11 +1228,12 @@ once is not staged.
 | 422 "OpenWA rejected the API key" | `openwa_credentials_invalid` | Copy an active operator key from the OpenWA dashboard. |
 | 422 viewer role / not allowed to read sessions | `openwa_key_role_insufficient`, `openwa_credentials_scope` | Use an operator key scoped to the agent's session. |
 | 422 "restricted to selected chats" | `openwa_key_chat_scoped` | Create a key with `allowedSessions` only and no `allowedChats`. |
+| 422 "blocks messages:send, …" | `openwa_key_capability_denied` | Create an operator key whose `deniedPermissions` leaves sending, reading messages and chats, events and sessions allowed. The health card shows the same text as a gateway error when a key is changed after setup. |
 | 422 admin key invalid | `openwa_admin_key_invalid` | Use an unscoped admin key, or leave it empty. |
 | 422 adapter cannot sign run tokens, or endpoint in Attention after an agent change | `openwa_agent_adapter_unsupported` | Choose an agent with a supported adapter, then reconnect. |
 | 409 when connecting | `chat_bot_identity_in_use`, `chat_bot_identity_changed` | The session or number belongs to another channel, or reconnect targets a different gateway/session; free it or create a new channel. |
 | 502 unexpected response | `openwa_invalid_response` | Check the gateway version and logs. |
-| Attention "OpenWA restriction: …" | `session_health` audit | WhatsApp restricted the number. Stop sending, review pacing, wait for expiry; the health card shows the kind and expiry. Tools report 409 `session_not_ready` while the session is not ready. |
+| Attention "OpenWA restriction: …" | `session_health` audit | WhatsApp restricted the number. Stop sending, review pacing, wait for expiry; the health card shows the kind and expiry. Tools report 409 `session_not_ready` while the session is not ready; while WhatsApp Web reloads its page (gateway 409 `ENGINE_PAGE_RELOADING`) the error also carries `retryAfterSeconds`. |
 | Tool error `unavailable_on_engine` (422) | gateway 501 | The active engine does not implement the operation. It is not retried; use another operation. |
 | Tool error `unavailable_without_admin_key` (422) | | Save an unscoped admin key, or avoid the operation. |
 | Tool error `gateway_admin_disabled` (403) | | Raise **Gateway admin tools** to `read` or `full`. |

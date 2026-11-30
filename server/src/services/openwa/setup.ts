@@ -8,6 +8,9 @@ import { OPENWA_GATEWAY_VERSION } from "@tickernelz/wardmote-shared/openwa-opera
 import { HttpError, unprocessable } from "../../errors.js";
 import {
   createOpenwaGatewayClient,
+  OPENWA_DEGRADING_CAPABILITIES,
+  OPENWA_REQUIRED_CAPABILITIES,
+  openwaDeniedCapabilities,
   OpenwaGatewayError,
   type OpenwaGatewayClient,
   type OpenwaKeyValidation,
@@ -114,6 +117,13 @@ function assertOperatorKey(validation: OpenwaKeyValidation): asserts validation 
       code: "openwa_key_role_insufficient",
     });
   }
+  const blocked = openwaDeniedCapabilities(validation, OPENWA_REQUIRED_CAPABILITIES);
+  if (blocked.length > 0) {
+    throw unprocessable(
+      "The OpenWA API key blocks " + blocked.join(", ") + " through deniedPermissions. Create an operator key without those blocked capabilities.",
+      { code: "openwa_key_capability_denied" },
+    );
+  }
 }
 
 function adminKeyInvalid(): HttpError {
@@ -176,6 +186,10 @@ export async function inspectOpenwaGateway(
       warnings.push("The gateway version is unknown because its API document is unavailable; Wardmote assumes OpenWA " + OPENWA_GATEWAY_VERSION + ".");
     } else if (gatewayVersion !== OPENWA_GATEWAY_VERSION) {
       warnings.push("The gateway runs OpenWA " + gatewayVersion + "; Wardmote is tested with " + OPENWA_GATEWAY_VERSION + ", so some operations may behave differently.");
+    }
+    const degraded = openwaDeniedCapabilities(validation, OPENWA_DEGRADING_CAPABILITIES);
+    if (degraded.length > 0) {
+      warnings.push("The OpenWA API key blocks " + degraded.join(", ") + " through deniedPermissions, so group and contact lookups fail.");
     }
     if (agentKeyMinted && input.apiKey) {
       warnings.push("The operator API key has the admin role. Wardmote keeps it only for session management and gives the agent a new key limited to the chosen session.");

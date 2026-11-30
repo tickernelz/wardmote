@@ -24,7 +24,7 @@ Core fields:
 - modelsYaml: optional isolated inline models.yml; provide credentials through Wardmote environment secret bindings
 - thinking: off, minimal, low, medium, high, xhigh, max, or auto
 - smolModel / slowModel / planModel: role overrides used by OMP's auxiliary work
-- tools / noTools: optional comma-separated allowlist and explicit default-tool disable; blank preserves OMP's complete default toolset
+- tools / noTools: optional comma-separated allowlist and explicit default-tool disable; blank preserves OMP's complete default toolset. OMP 19.2.1 and newer refuse --no-tools together with extensions and Wardmote always loads its own, so use the allowlist, not noTools, on those hosts
 - modelCycle: optional selectors passed to OMP --models
 - approvalMode: yolo, write, or always-ask; always passed to OMP, defaulting to yolo for headless runs
 - extensions / hooks / pluginDirs / configFiles: newline-separated OMP paths

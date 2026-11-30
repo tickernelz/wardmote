@@ -117,6 +117,23 @@ describeEmbeddedPostgres("issue list parentIssueId query alias", () => {
     expect(await blockedCount(seeded, { parentIssueId: seeded.parentId })).toEqual({ count: 1 });
   });
 
+  it.each([
+    ["parentId", "ZHA-424242"],
+    ["parentIssueId", "ZHA-424242"],
+    ["parentId", "not-an-id"],
+    ["descendantOf", "ZHA-424242"],
+    ["createdFromIssueId", "ZHA-424242"],
+  ])("answers 422 instead of 500 for an unresolved %s=%s on the list and the count", async (name, value) => {
+    const seeded = await seed();
+    const expected = (name === "parentIssueId" ? "parentId" : name) + " must be an issue id or identifier";
+    const listed = await request(appFor(seeded)).get(`/api/companies/${seeded.companyId}/issues`).query({ [name]: value });
+    expect(listed.status).toBe(422);
+    expect(listed.body.error).toBe(expected);
+    const counted = await request(appFor(seeded)).get(`/api/companies/${seeded.companyId}/issues/count`).query({ attention: "blocked", [name]: value });
+    expect(counted.status).toBe(422);
+    expect(counted.body.error).toBe(expected);
+  });
+
   it("returns the same blocked count for both spellings", async () => {
     const seeded = await seed();
     const byShortForm = await blockedCount(seeded, { parentId: seeded.parentId });
