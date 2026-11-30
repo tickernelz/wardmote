@@ -5,7 +5,7 @@
       "id": "mcp:wardmoteMe",
       "kind": "legacy_mcp_tool",
       "name": "wardmoteMe",
-      "sourceAnchor": "packages/mcp-server/src/tools.ts#L429:wardmoteme",
+      "sourceAnchor": "packages/mcp-server/src/tools.ts#L438:wardmoteme",
       "primaryDisposition": "control_plane_owned",
       "semanticOperation": "injected_actor_context",
       "expectedMockState": "runtime_decision_record"
@@ -14,7 +14,7 @@
       "id": "mcp:wardmoteInboxLite",
       "kind": "legacy_mcp_tool",
       "name": "wardmoteInboxLite",
-      "sourceAnchor": "packages/mcp-server/src/tools.ts#L435:wardmoteinboxlite",
+      "sourceAnchor": "packages/mcp-server/src/tools.ts#L444:wardmoteinboxlite",
       "primaryDisposition": "control_plane_owned",
       "semanticOperation": "runner_work_selection",
       "expectedMockState": "runtime_decision_record"
@@ -23,7 +23,7 @@
       "id": "mcp:wardmoteListAgents",
       "kind": "legacy_mcp_tool",
       "name": "wardmoteListAgents",
-      "sourceAnchor": "packages/mcp-server/src/tools.ts#L441:wardmotelistagents",
+      "sourceAnchor": "packages/mcp-server/src/tools.ts#L450:wardmotelistagents",
       "primaryDisposition": "optional_agent_tool",
       "semanticOperation": "list_agents",
       "expectedMockState": "operation_result"
@@ -32,7 +32,7 @@
       "id": "mcp:wardmoteListSkills",
       "kind": "legacy_mcp_tool",
       "name": "wardmoteListSkills",
-      "sourceAnchor": "packages/mcp-server/src/tools.ts#L451:wardmotelistskills",
+      "sourceAnchor": "packages/mcp-server/src/tools.ts#L460:wardmotelistskills",
       "primaryDisposition": "optional_agent_tool",
       "semanticOperation": "list_company_skills",
       "expectedMockState": "operation_result"
@@ -41,7 +41,7 @@
       "id": "mcp:wardmoteGetAgent",
       "kind": "legacy_mcp_tool",
       "name": "wardmoteGetAgent",
-      "sourceAnchor": "packages/mcp-server/src/tools.ts#L457:wardmotegetagent",
+      "sourceAnchor": "packages/mcp-server/src/tools.ts#L466:wardmotegetagent",
       "primaryDisposition": "optional_agent_tool",
       "semanticOperation": "get_agent",
       "expectedMockState": "operation_result"
@@ -50,7 +50,7 @@
       "id": "mcp:wardmoteListIssues",
       "kind": "legacy_mcp_tool",
       "name": "wardmoteListIssues",
-      "sourceAnchor": "packages/mcp-server/src/tools.ts#L466:wardmotelistissues",
+      "sourceAnchor": "packages/mcp-server/src/tools.ts#L475:wardmotelistissues",
       "primaryDisposition": "optional_agent_tool",
       "semanticOperation": "search_tasks",
       "expectedMockState": "operation_result"
@@ -59,7 +59,7 @@
       "id": "mcp:wardmoteGetIssue",
       "kind": "legacy_mcp_tool",
       "name": "wardmoteGetIssue",
-      "sourceAnchor": "packages/mcp-server/src/tools.ts#L482:wardmotegetissue",
+      "sourceAnchor": "packages/mcp-server/src/tools.ts#L491:wardmotegetissue",
       "primaryDisposition": "always_agent_tool",
       "semanticOperation": "get_task_context",
       "expectedMockState": "operation_result"
@@ -68,7 +68,7 @@
       "id": "mcp:wardmoteGetHeartbeatContext",
       "kind": "legacy_mcp_tool",
       "name": "wardmoteGetHeartbeatContext",
-      "sourceAnchor": "packages/mcp-server/src/tools.ts#L488:wardmotegetheartbeatcontext",
+      "sourceAnchor": "packages/mcp-server/src/tools.ts#L497:wardmotegetheartbeatcontext",
       "primaryDisposition": "always_agent_tool",
       "semanticOperation": "get_task_context",
       "expectedMockState": "operation_result"
@@ -77,7 +77,7 @@
       "id": "mcp:wardmoteListComments",
       "kind": "legacy_mcp_tool",
       "name": "wardmoteListComments",
-      "sourceAnchor": "packages/mcp-server/src/tools.ts#L497:wardmotelistcomments",
+      "sourceAnchor": "packages/mcp-server/src/tools.ts#L506:wardmotelistcomments",
       "primaryDisposition": "always_agent_tool",
       "semanticOperation": "get_task_history",
       "expectedMockState": "operation_result"
@@ -86,7 +86,7 @@
       "id": "mcp:wardmoteGetComment",
       "kind": "legacy_mcp_tool",
       "name": "wardmoteGetComment",
-      "sourceAnchor": "packages/mcp-server/src/tools.ts#L510:wardmotegetcomment",
+      "sourceAnchor": "packages/mcp-server/src/tools.ts#L519:wardmotegetcomment",
       "primaryDisposition": "always_agent_tool",
       "semanticOperation": "get_task_history",
       "expectedMockState": "operation_result"
@@ -95,7 +95,7 @@
       "id": "mcp:wardmoteListIssueApprovals",
       "kind": "legacy_mcp_tool",
       "name": "wardmoteListIssueApprovals",
-      "sourceAnchor": "packages/mcp-server/src/tools.ts#L517:wardmotelistissueapprovals",
+      "sourceAnchor": "packages/mcp-server/src/tools.ts#L526:wardmotelistissueapprovals",
       "primaryDisposition": "always_agent_tool",
       "semanticOperation": "get_task_context",
       "expectedMockState": "operation_result"
@@ -104,7 +104,7 @@
       "id": "mcp:wardmoteListDocuments",
       "kind": "legacy_mcp_tool",
       "name": "wardmoteListDocuments",
-      "sourceAnchor": "packages/mcp-server/src/tools.ts#L523:wardmotelistdocuments",
+      "sourceAnchor": "packages/mcp-server/src/tools.ts#L532:wardmotelistdocuments",
       "primaryDisposition": "always_agent_tool",
       "semanticOperation": "list_documents",
       "expectedMockState": "operation_result"
@@ -113,7 +113,7 @@
       "id": "mcp:wardmoteGetDocument",
       "kind": "legacy_mcp_tool",
       "name": "wardmoteGetDocument",
-      "sourceAnchor": "packages/mcp-server/src/tools.ts#L529:wardmotegetdocument",
+      "sourceAnchor": "packages/mcp-server/src/tools.ts#L538:wardmotegetdocument",
       "primaryDisposition": "always_agent_tool",
       "semanticOperation": "read_document",
       "expectedMockState": "operation_result"
@@ -122,7 +122,7 @@
       "id": "mcp:wardmoteListDocumentRevisions",
       "kind": "legacy_mcp_tool",
       "name": "wardmoteListDocumentRevisions",
-      "sourceAnchor": "packages/mcp-server/src/tools.ts#L536:wardmotelistdocumentrevisions",
+      "sourceAnchor": "packages/mcp-server/src/tools.ts#L545:wardmotelistdocumentrevisions",
       "primaryDisposition": "always_agent_tool",
       "semanticOperation": "list_document_revisions",
       "expectedMockState": "operation_result"
@@ -131,7 +131,7 @@
       "id": "mcp:wardmoteListProjects",
       "kind": "legacy_mcp_tool",
       "name": "wardmoteListProjects",
-      "sourceAnchor": "packages/mcp-server/src/tools.ts#L546:wardmotelistprojects",
+      "sourceAnchor": "packages/mcp-server/src/tools.ts#L555:wardmotelistprojects",
       "primaryDisposition": "optional_agent_tool",
       "semanticOperation": "list_projects",
       "expectedMockState": "operation_result"
@@ -140,7 +140,7 @@
       "id": "mcp:wardmoteGetProject",
       "kind": "legacy_mcp_tool",
       "name": "wardmoteGetProject",
-      "sourceAnchor": "packages/mcp-server/src/tools.ts#L555:wardmotegetproject",
+      "sourceAnchor": "packages/mcp-server/src/tools.ts#L564:wardmotegetproject",
       "primaryDisposition": "optional_agent_tool",
       "semanticOperation": "get_project",
       "expectedMockState": "operation_result"
@@ -149,7 +149,7 @@
       "id": "mcp:wardmoteGetIssueWorkspaceRuntime",
       "kind": "legacy_mcp_tool",
       "name": "wardmoteGetIssueWorkspaceRuntime",
-      "sourceAnchor": "packages/mcp-server/src/tools.ts#L564:wardmotegetissueworkspaceruntime",
+      "sourceAnchor": "packages/mcp-server/src/tools.ts#L573:wardmotegetissueworkspaceruntime",
       "primaryDisposition": "optional_agent_tool",
       "semanticOperation": "get_workspace_runtime",
       "expectedMockState": "operation_result"
@@ -158,7 +158,7 @@
       "id": "mcp:wardmoteControlIssueWorkspaceServices",
       "kind": "legacy_mcp_tool",
       "name": "wardmoteControlIssueWorkspaceServices",
-      "sourceAnchor": "packages/mcp-server/src/tools.ts#L570:wardmotecontrolissueworkspaceservices",
+      "sourceAnchor": "packages/mcp-server/src/tools.ts#L579:wardmotecontrolissueworkspaceservices",
       "primaryDisposition": "optional_agent_tool",
       "semanticOperation": "control_workspace_service",
       "expectedMockState": "operation_result"
@@ -167,7 +167,7 @@
       "id": "mcp:wardmoteWaitForIssueWorkspaceService",
       "kind": "legacy_mcp_tool",
       "name": "wardmoteWaitForIssueWorkspaceService",
-      "sourceAnchor": "packages/mcp-server/src/tools.ts#L588:wardmotewaitforissueworkspaceservice",
+      "sourceAnchor": "packages/mcp-server/src/tools.ts#L597:wardmotewaitforissueworkspaceservice",
       "primaryDisposition": "optional_agent_tool",
       "semanticOperation": "wait_for_workspace_service",
       "expectedMockState": "operation_result"
@@ -176,7 +176,7 @@
       "id": "mcp:wardmoteListGoals",
       "kind": "legacy_mcp_tool",
       "name": "wardmoteListGoals",
-      "sourceAnchor": "packages/mcp-server/src/tools.ts#L614:wardmotelistgoals",
+      "sourceAnchor": "packages/mcp-server/src/tools.ts#L623:wardmotelistgoals",
       "primaryDisposition": "optional_agent_tool",
       "semanticOperation": "list_goals",
       "expectedMockState": "operation_result"
@@ -185,7 +185,7 @@
       "id": "mcp:wardmoteGetGoal",
       "kind": "legacy_mcp_tool",
       "name": "wardmoteGetGoal",
-      "sourceAnchor": "packages/mcp-server/src/tools.ts#L620:wardmotegetgoal",
+      "sourceAnchor": "packages/mcp-server/src/tools.ts#L629:wardmotegetgoal",
       "primaryDisposition": "optional_agent_tool",
       "semanticOperation": "get_goal",
       "expectedMockState": "operation_result"
@@ -194,7 +194,7 @@
       "id": "mcp:wardmoteListApprovals",
       "kind": "legacy_mcp_tool",
       "name": "wardmoteListApprovals",
-      "sourceAnchor": "packages/mcp-server/src/tools.ts#L626:wardmotelistapprovals",
+      "sourceAnchor": "packages/mcp-server/src/tools.ts#L635:wardmotelistapprovals",
       "primaryDisposition": "optional_agent_tool",
       "semanticOperation": "list_approvals",
       "expectedMockState": "operation_result"
@@ -203,7 +203,7 @@
       "id": "mcp:wardmoteCreateApproval",
       "kind": "legacy_mcp_tool",
       "name": "wardmoteCreateApproval",
-      "sourceAnchor": "packages/mcp-server/src/tools.ts#L635:wardmotecreateapproval",
+      "sourceAnchor": "packages/mcp-server/src/tools.ts#L644:wardmotecreateapproval",
       "primaryDisposition": "optional_agent_tool",
       "semanticOperation": "request_approval",
       "expectedMockState": "operation_result"
@@ -212,7 +212,7 @@
       "id": "mcp:wardmoteGetApproval",
       "kind": "legacy_mcp_tool",
       "name": "wardmoteGetApproval",
-      "sourceAnchor": "packages/mcp-server/src/tools.ts#L644:wardmotegetapproval",
+      "sourceAnchor": "packages/mcp-server/src/tools.ts#L653:wardmotegetapproval",
       "primaryDisposition": "optional_agent_tool",
       "semanticOperation": "get_approval",
       "expectedMockState": "operation_result"
@@ -221,7 +221,7 @@
       "id": "mcp:wardmoteGetApprovalIssues",
       "kind": "legacy_mcp_tool",
       "name": "wardmoteGetApprovalIssues",
-      "sourceAnchor": "packages/mcp-server/src/tools.ts#L650:wardmotegetapprovalissues",
+      "sourceAnchor": "packages/mcp-server/src/tools.ts#L659:wardmotegetapprovalissues",
       "primaryDisposition": "optional_agent_tool",
       "semanticOperation": "get_approval_context",
       "expectedMockState": "operation_result"
@@ -230,7 +230,7 @@
       "id": "mcp:wardmoteListApprovalComments",
       "kind": "legacy_mcp_tool",
       "name": "wardmoteListApprovalComments",
-      "sourceAnchor": "packages/mcp-server/src/tools.ts#L656:wardmotelistapprovalcomments",
+      "sourceAnchor": "packages/mcp-server/src/tools.ts#L665:wardmotelistapprovalcomments",
       "primaryDisposition": "optional_agent_tool",
       "semanticOperation": "get_approval_context",
       "expectedMockState": "operation_result"
@@ -239,7 +239,7 @@
       "id": "mcp:wardmoteCreateIssue",
       "kind": "legacy_mcp_tool",
       "name": "wardmoteCreateIssue",
-      "sourceAnchor": "packages/mcp-server/src/tools.ts#L662:wardmotecreateissue",
+      "sourceAnchor": "packages/mcp-server/src/tools.ts#L671:wardmotecreateissue",
       "primaryDisposition": "optional_agent_tool",
       "semanticOperation": "create_task",
       "expectedMockState": "operation_result"
@@ -248,7 +248,7 @@
       "id": "mcp:wardmoteUpdateIssue",
       "kind": "legacy_mcp_tool",
       "name": "wardmoteUpdateIssue",
-      "sourceAnchor": "packages/mcp-server/src/tools.ts#L671:wardmoteupdateissue",
+      "sourceAnchor": "packages/mcp-server/src/tools.ts#L682:wardmoteupdateissue",
       "primaryDisposition": "optional_agent_tool",
       "semanticOperation": "semantic_task_disposition",
       "expectedMockState": "operation_result"
@@ -257,7 +257,7 @@
       "id": "mcp:wardmoteCheckoutIssue",
       "kind": "legacy_mcp_tool",
       "name": "wardmoteCheckoutIssue",
-      "sourceAnchor": "packages/mcp-server/src/tools.ts#L680:wardmotecheckoutissue",
+      "sourceAnchor": "packages/mcp-server/src/tools.ts#L693:wardmotecheckoutissue",
       "primaryDisposition": "control_plane_owned",
       "semanticOperation": "atomic_checkout",
       "expectedMockState": "runtime_decision_record"
@@ -266,7 +266,7 @@
       "id": "mcp:wardmoteReleaseIssue",
       "kind": "legacy_mcp_tool",
       "name": "wardmoteReleaseIssue",
-      "sourceAnchor": "packages/mcp-server/src/tools.ts#L692:wardmotereleaseissue",
+      "sourceAnchor": "packages/mcp-server/src/tools.ts#L705:wardmotereleaseissue",
       "primaryDisposition": "control_plane_owned",
       "semanticOperation": "runtime_release",
       "expectedMockState": "runtime_decision_record"
@@ -275,7 +275,7 @@
       "id": "mcp:wardmoteAddComment",
       "kind": "legacy_mcp_tool",
       "name": "wardmoteAddComment",
-      "sourceAnchor": "packages/mcp-server/src/tools.ts#L698:wardmoteaddcomment",
+      "sourceAnchor": "packages/mcp-server/src/tools.ts#L711:wardmoteaddcomment",
       "primaryDisposition": "always_agent_tool",
       "semanticOperation": "report_progress",
       "expectedMockState": "operation_result"
@@ -284,7 +284,7 @@
       "id": "mcp:wardmoteSuggestTasks",
       "kind": "legacy_mcp_tool",
       "name": "wardmoteSuggestTasks",
-      "sourceAnchor": "packages/mcp-server/src/tools.ts#L705:wardmotesuggesttasks",
+      "sourceAnchor": "packages/mcp-server/src/tools.ts#L718:wardmotesuggesttasks",
       "primaryDisposition": "always_agent_tool",
       "semanticOperation": "request_human_input",
       "expectedMockState": "operation_result"
@@ -293,7 +293,7 @@
       "id": "mcp:wardmoteAskUserQuestions",
       "kind": "legacy_mcp_tool",
       "name": "wardmoteAskUserQuestions",
-      "sourceAnchor": "packages/mcp-server/src/tools.ts#L717:wardmoteaskuserquestions",
+      "sourceAnchor": "packages/mcp-server/src/tools.ts#L730:wardmoteaskuserquestions",
       "primaryDisposition": "always_agent_tool",
       "semanticOperation": "request_human_input",
       "expectedMockState": "operation_result"
@@ -302,7 +302,7 @@
       "id": "mcp:wardmoteRequestConfirmation",
       "kind": "legacy_mcp_tool",
       "name": "wardmoteRequestConfirmation",
-      "sourceAnchor": "packages/mcp-server/src/tools.ts#L729:wardmoterequestconfirmation",
+      "sourceAnchor": "packages/mcp-server/src/tools.ts#L742:wardmoterequestconfirmation",
       "primaryDisposition": "always_agent_tool",
       "semanticOperation": "request_human_input",
       "expectedMockState": "operation_result"
@@ -311,7 +311,7 @@
       "id": "mcp:wardmoteRequestCheckboxConfirmation",
       "kind": "legacy_mcp_tool",
       "name": "wardmoteRequestCheckboxConfirmation",
-      "sourceAnchor": "packages/mcp-server/src/tools.ts#L741:wardmoterequestcheckboxconfirmation",
+      "sourceAnchor": "packages/mcp-server/src/tools.ts#L754:wardmoterequestcheckboxconfirmation",
       "primaryDisposition": "always_agent_tool",
       "semanticOperation": "request_human_input",
       "expectedMockState": "operation_result"
@@ -320,7 +320,7 @@
       "id": "mcp:wardmoteUpsertIssueDocument",
       "kind": "legacy_mcp_tool",
       "name": "wardmoteUpsertIssueDocument",
-      "sourceAnchor": "packages/mcp-server/src/tools.ts#L753:wardmoteupsertissuedocument",
+      "sourceAnchor": "packages/mcp-server/src/tools.ts#L766:wardmoteupsertissuedocument",
       "primaryDisposition": "always_agent_tool",
       "semanticOperation": "write_document",
       "expectedMockState": "operation_result"
@@ -329,7 +329,7 @@
       "id": "mcp:wardmoteRestoreIssueDocumentRevision",
       "kind": "legacy_mcp_tool",
       "name": "wardmoteRestoreIssueDocumentRevision",
-      "sourceAnchor": "packages/mcp-server/src/tools.ts#L764:wardmoterestoreissuedocumentrevision",
+      "sourceAnchor": "packages/mcp-server/src/tools.ts#L777:wardmoterestoreissuedocumentrevision",
       "primaryDisposition": "optional_agent_tool",
       "semanticOperation": "restore_document_revision",
       "expectedMockState": "operation_result"
@@ -338,7 +338,7 @@
       "id": "mcp:wardmoteLinkIssueApproval",
       "kind": "legacy_mcp_tool",
       "name": "wardmoteLinkIssueApproval",
-      "sourceAnchor": "packages/mcp-server/src/tools.ts#L779:wardmotelinkissueapproval",
+      "sourceAnchor": "packages/mcp-server/src/tools.ts#L792:wardmotelinkissueapproval",
       "primaryDisposition": "optional_agent_tool",
       "semanticOperation": "link_approval",
       "expectedMockState": "operation_result"
@@ -347,7 +347,7 @@
       "id": "mcp:wardmoteUnlinkIssueApproval",
       "kind": "legacy_mcp_tool",
       "name": "wardmoteUnlinkIssueApproval",
-      "sourceAnchor": "packages/mcp-server/src/tools.ts#L788:wardmoteunlinkissueapproval",
+      "sourceAnchor": "packages/mcp-server/src/tools.ts#L801:wardmoteunlinkissueapproval",
       "primaryDisposition": "optional_agent_tool",
       "semanticOperation": "unlink_approval",
       "expectedMockState": "operation_result"
@@ -356,7 +356,7 @@
       "id": "mcp:wardmoteApprovalDecision",
       "kind": "legacy_mcp_tool",
       "name": "wardmoteApprovalDecision",
-      "sourceAnchor": "packages/mcp-server/src/tools.ts#L799:wardmoteapprovaldecision",
+      "sourceAnchor": "packages/mcp-server/src/tools.ts#L812:wardmoteapprovaldecision",
       "primaryDisposition": "optional_agent_tool",
       "semanticOperation": "decide_approval",
       "expectedMockState": "operation_result"
@@ -365,7 +365,7 @@
       "id": "mcp:wardmoteAddApprovalComment",
       "kind": "legacy_mcp_tool",
       "name": "wardmoteAddApprovalComment",
-      "sourceAnchor": "packages/mcp-server/src/tools.ts#L822:wardmoteaddapprovalcomment",
+      "sourceAnchor": "packages/mcp-server/src/tools.ts#L835:wardmoteaddapprovalcomment",
       "primaryDisposition": "optional_agent_tool",
       "semanticOperation": "comment_on_approval",
       "expectedMockState": "operation_result"
@@ -374,7 +374,7 @@
       "id": "mcp:wardmoteApiRequest",
       "kind": "legacy_mcp_tool",
       "name": "wardmoteApiRequest",
-      "sourceAnchor": "packages/mcp-server/src/tools.ts#L831:wardmoteapirequest",
+      "sourceAnchor": "packages/mcp-server/src/tools.ts#L844:wardmoteapirequest",
       "primaryDisposition": "optional_agent_tool",
       "semanticOperation": "test_only_api_escape_hatch",
       "expectedMockState": "operation_result"

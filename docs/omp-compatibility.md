@@ -40,5 +40,11 @@ Checked on the host that runs Wardmote (`omp 19.3.0`), plus the packed
 
 ## Other hosts
 
-Integron runs 18.18.6 and lab0 runs 18.20.2. Both are above the minimum and none of the
-changes above is required for them; moving them to 19.x is a host upgrade, not a Wardmote change.
+Integron runs 18.18.6 and lab0 runs 18.20.2. Both are above the minimum, and the 19.x host
+changes above do not require anything of them. The read-only gate does change there: 18.x
+defaults `tools.xdev` to true, so tools that run under `xd://` (`recall`, `lsp`, MCP tools
+outside fabric mode) now count as `write` calls and are blocked in `read_only` runs, where the old
+carve-out let them through. They lose those read tools until the host moves to 19.x; nothing becomes
+more permissive. Over the last five days lab0 ran 408 sessions with no `read_only` run and 4
+`write xd://` calls (`retain`, `recall`), so the measured effect there is nil. Moving the hosts
+to 19.x is a host upgrade, not a Wardmote change.
