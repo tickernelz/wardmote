@@ -3,6 +3,7 @@ import type { AdapterExecutionTarget } from "@tickernelz/wardmote-adapter-utils/
 import { writeWardmoteMcpMount } from "@tickernelz/wardmote-adapter-utils/wardmote-mcp-mount";
 import type { RunToolProfile } from "@tickernelz/wardmote-adapter-utils/tool-profile";
 import type { OmpFallbackHold } from "./model-fallback.js";
+import { SUBAGENT_GATE } from "./subagent-gate.js";
 
 export const OMP_ASYNC_BASH_TIMEOUT_SEC = 3600;
 export const OMP_TOOL_GUARD_FILE_NAME = "wardmote-tool-guard.js";
@@ -16,7 +17,7 @@ export const OMP_READ_ONLY_BLOCK_REASON =
   "This run uses the read_only tool profile, so this tool cannot change files, skills, memory or agents here. Do not retry or work around it; writes need the owner's approval, so request that approval instead.";
 
 const READ_ONLY_GATE = `const READ_ONLY_REASON = ${JSON.stringify(OMP_READ_ONLY_BLOCK_REASON)};
-const READ_ONLY_DENIED_TOOLS = new Set(["edit", "apply_patch", "ast_edit", "tts", "retain", "memory_edit", "learn", "manage_skill", "vibe_spawn", "vibe_send"]);
+const READ_ONLY_DENIED_TOOLS = new Set(["edit", "apply_patch", "ast_edit", "tts", "retain", "memory_edit", "learn", "manage_skill"]);
 const LSP_READ_ACTIONS = new Set(["diagnostics", "definition", "type_definition", "implementation", "references", "hover", "symbols", "status", "capabilities", "reload"]);
 const GITHUB_READ_OPS = new Set(["repo_view", "file_read", "search_issues", "search_prs", "search_code", "search_commits", "search_repos", "run_watch"]);
 const GITLAB_READ_OPS = new Set(["repo_view", "file_read", "issue_view", "mr_discussions", "search_mrs", "search_issues", "search_code", "search_commits", "search_projects", "pipeline_list", "pipeline_view", "pipeline_watch", "job_log"]);
@@ -39,11 +40,6 @@ function lspMayWrite(input) {
   return true;
 }
 
-function taskRequestsIsolation(input) {
-  if (input.isolated === true) return true;
-  return Array.isArray(input.tasks) && input.tasks.some((item) => item && item.isolated === true);
-}
-
 export function readOnlyBlock(event) {
   const name = event.toolName;
   const input = event.input && typeof event.input === "object" ? event.input : {};
@@ -53,7 +49,6 @@ export function readOnlyBlock(event) {
   else if (name === "github") blocked = !GITHUB_READ_OPS.has(lower(input.op));
   else if (name === "gitlab") blocked = !GITLAB_READ_OPS.has(lower(input.op));
   else if (name === "hub") blocked = lower(input.op) === "send";
-  else if (name === "task") blocked = taskRequestsIsolation(input);
   return blocked ? { block: true, reason: READ_ONLY_REASON } : undefined;
 }
 
@@ -194,8 +189,10 @@ export function guardBashInput(input) {
   return changed ? next : null;
 }
 
-${readOnly ? READ_ONLY_GATE : ""}${hold ? fallbackHoldSource(hold) : ""}export default function wardmoteToolGuard(pi) {
+${SUBAGENT_GATE}${readOnly ? READ_ONLY_GATE : ""}${hold ? fallbackHoldSource(hold) : ""}export default function wardmoteToolGuard(pi) {
 ${hold ? "  installFallbackHold(pi);\n" : ""}  pi.on("tool_call", (event) => {
+    const delegated = subagentBlock(event);
+    if (delegated) return delegated;
 ${readOnly ? "    const blocked = readOnlyBlock(event);\n    if (blocked) return blocked;\n" : ""}    if (event.toolName !== "bash") return undefined;
     const input = guardBashInput(event.input);
     return input ? { input } : undefined;

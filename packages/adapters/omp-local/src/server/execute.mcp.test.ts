@@ -14,6 +14,7 @@ vi.mock("./wardmote-mcp.js", async (importOriginal) => {
 });
 
 import { execute } from "./execute.js";
+import { OMP_SUBAGENT_PROMPT_LINE } from "./subagent-gate.js";
 import { OMP_TOOL_GUARD_FILE_NAME } from "./tool-guard.js";
 import { OMP_PYTHON_ENV_FILE_NAME, OMP_PYTHON_SITECUSTOMIZE_FILE_NAME } from "./python-env.js";
 import {
@@ -203,6 +204,13 @@ describe("OMP local Wardmote MCP wiring", () => {
     const invocation = await run({});
     expect(invocation.systemPrompt.match(/\btodo tool\b/g)).toHaveLength(1);
     expect(invocation.userPrompt).not.toMatch(/\btodo tool\b/);
+  });
+
+  it("tells the agent once in the system prompt that OMP subagents are off and delegation goes through Wardmote issues", async () => {
+    const invocation = await run({});
+    expect(invocation.systemPrompt.split(OMP_SUBAGENT_PROMPT_LINE)).toHaveLength(2);
+    expect(OMP_SUBAGENT_PROMPT_LINE).toContain("wardmoteCreateChildIssue");
+    expect(invocation.userPrompt).not.toContain(OMP_SUBAGENT_PROMPT_LINE);
   });
 
   it("passes the tool guard extension to OMP and removes it once the run finishes", async () => {

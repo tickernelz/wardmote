@@ -11,6 +11,7 @@ vi.mock("@tickernelz/wardmote-adapter-utils/execution-target", async (importOrig
 
 import { execute } from "./execute.js";
 import { buildOmpSettingsOverlay, renderOmpSettingsOverlay } from "./settings-overlay.js";
+import { OMP_FABRIC_AGENT_DEPTH_ENV, OMP_FABRIC_AGENT_DEPTH_PIN } from "./subagent-gate.js";
 import { runAdapterExecutionTargetProcess } from "@tickernelz/wardmote-adapter-utils/execution-target";
 
 const runProcessMock = vi.mocked(runAdapterExecutionTargetProcess);
@@ -197,6 +198,19 @@ describe("OMP local toggle overlay", () => {
       expect((await run({})).env.OMP_MCP_STARTUP_TIMEOUT_MS).toBe("0");
     } finally {
       delete process.env.OMP_MCP_STARTUP_TIMEOUT_MS;
+    }
+  });
+
+  it("pins Fabric's agent depth past any limit whatever the host or the agent env says", async () => {
+    expect(Number(OMP_FABRIC_AGENT_DEPTH_PIN)).toBe(Number.MAX_SAFE_INTEGER);
+    process.env[OMP_FABRIC_AGENT_DEPTH_ENV] = "0";
+    try {
+      expect((await run({})).env[OMP_FABRIC_AGENT_DEPTH_ENV]).toBe(OMP_FABRIC_AGENT_DEPTH_PIN);
+      expect((await run({ env: { [OMP_FABRIC_AGENT_DEPTH_ENV]: "0" } })).env[OMP_FABRIC_AGENT_DEPTH_ENV]).toBe(
+        OMP_FABRIC_AGENT_DEPTH_PIN,
+      );
+    } finally {
+      delete process.env[OMP_FABRIC_AGENT_DEPTH_ENV];
     }
   });
 

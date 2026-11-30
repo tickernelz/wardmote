@@ -7,7 +7,7 @@ export const models: Array<{ id: string; label: string }> = [];
 export const agentConfigurationDoc = `# omp_local agent configuration
 
 Use when:
-- Wardmote should run the local Oh My Pi (OMP) coding-agent CLI with its complete headless tool, skill, rule, hook, extension, task/subagent, memory, and model-provider stack
+- Wardmote should run the local Oh My Pi (OMP) coding-agent CLI with its complete headless tool, skill, rule, hook, extension, memory, and model-provider stack (OMP subagents stay off; parallel and delegated work goes through Wardmote child issues)
 - You need local OMP sessions resumed across Wardmote heartbeats
 - You need built-in, fetched, custom models, custom providers, local engines, or extension-registered providers discovered by OMP itself
 

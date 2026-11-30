@@ -11,6 +11,7 @@ import {
   writeOmpToolGuardExtension,
 } from "./tool-guard.js";
 import type { RunToolProfile } from "@tickernelz/wardmote-adapter-utils/tool-profile";
+import { OMP_SUBAGENT_BLOCK_REASON } from "./subagent-gate.js";
 
 type ToolCallHandler = (event: {
   type: "tool_call";
@@ -154,15 +155,11 @@ describe("OMP tool guard extension in a read_only run", () => {
     ["gitlab", { op: "mr_push" }],
     ["gitlab", { op: "job_retry", repo: "g/p", job: "5" }],
     ["hub", { op: "send", to: "peer", message: "do it" }],
-    ["task", { agent: "task", task: "edit", isolated: true }],
-    ["task", { context: "c", tasks: [{ agent: "task", task: "edit", isolated: true }] }],
     ["tts", { text: "hi", output_path: "a.wav" }],
     ["retain", { items: [] }],
     ["memory_edit", { op: "forget", id: "m" }],
     ["learn", { lesson: "x" }],
     ["manage_skill", { op: "create" }],
-    ["vibe_spawn", { task: "x" }],
-    ["vibe_send", { id: "x", message: "y" }],
   ])("blocks %s with the read-only reason (%j)", (toolName, input) => {
     expect(call(toolName, input)).toEqual(blocked);
   });
@@ -186,7 +183,6 @@ describe("OMP tool guard extension in a read_only run", () => {
     ["gitlab", { op: "search_mrs", repo: "g/p" }],
     ["gitlab", { op: "job_log", repo: "g/p", job: "5" }],
     ["hub", { op: "inbox" }],
-    ["task", { agent: "scout", task: "find the bug" }],
     ["recall", { query: "x" }],
   ])("lets %s through (%j)", (toolName, input) => {
     expect(call(toolName, input)).toBeUndefined();
@@ -196,6 +192,97 @@ describe("OMP tool guard extension in a read_only run", () => {
     expect(call("bash", { command: "pnpm test", async: true })).toEqual({
       input: { command: "pnpm test", async: true, timeout: OMP_ASYNC_BASH_TIMEOUT_SEC },
     });
+  });
+});
+
+describe.each((["full", "read_only"] as const))("OMP tool guard extension subagent gate in a %s run", (profile) => {
+  let dir: string;
+  let handler: ToolCallHandler;
+
+  beforeAll(async () => {
+    dir = await fs.mkdtemp(path.join(os.tmpdir(), `wardmote-omp-guard-subagent-${profile}-`));
+    handler = await loadGuard(dir, profile);
+  });
+
+  afterAll(async () => {
+    await fs.rm(dir, { recursive: true, force: true });
+  });
+
+  function call(toolName: string, input: unknown) {
+    return handler({ type: "tool_call", toolCallId: "call-1", toolName, input } as Parameters<ToolCallHandler>[0]);
+  }
+
+  const blocked = { block: true, reason: OMP_SUBAGENT_BLOCK_REASON };
+
+  it("points the agent at Wardmote child issues instead of a way around the refusal", () => {
+    expect(OMP_SUBAGENT_BLOCK_REASON).toContain("wardmoteCreateChildIssue");
+    expect(OMP_SUBAGENT_BLOCK_REASON).toContain("wardmoteCreateIssue");
+    expect(OMP_SUBAGENT_BLOCK_REASON).toMatch(/Do not retry/);
+  });
+
+  it.each([
+    ["task", { agent: "task", task: "edit" }],
+    ["task", { agent: "scout", task: "find the bug" }],
+    ["task", { context: "c", tasks: [{ agent: "task", task: "edit", isolated: true }] }],
+    ["vibe_spawn", { task: "x" }],
+    ["vibe_send", { id: "x", message: "y" }],
+  ])("blocks the OMP %s tool (%j)", (toolName, input) => {
+    expect(call(toolName, input)).toEqual(blocked);
+  });
+
+  it.each([
+    'const h = await agents.spawn({ name: "a", task: "x" }); return h;',
+    'return await agents.run({ task: "x" });',
+    'await agents . spawn({ task: "x" });',
+    'await agents?.create({ name: "a" });',
+    'await agents.handoff({ task: "x" });',
+    'await agents.tell({ id: "a", message: "x" });',
+    'await workflow.agent("do x", { label: "x" });',
+    'await workflow.parallel([() => 1]);',
+    'await workflow.pipeline(items, stage);',
+    'await council.run({ question: "x" });',
+    'await rlm.query({ question: "x" });',
+    'await mesh.publish({ topic: "t", payload: 1 });',
+    'await mesh.put({ key: "k", value: 1 });',
+    'return await agent("do x");',
+    'return await parallel([() => agent("x")]);',
+    'const out = `result: ${await agents.run({ task: "x" })}`; return out;',
+    '/* agents.run( */ await agents.run({ task: "x" });',
+    'const q = /\'/.test(s); await agents.spawn({ task: "x" });',
+    'const note = "agents.run( is off"; await workflow.agent(note);',
+  ])("blocks a fabric_exec program that starts Fabric agents (%s)", (code) => {
+    expect(call("fabric_exec", { code })).toEqual(blocked);
+  });
+
+  it("reads the program from a code array or a bare string input", () => {
+    expect(call("fabric_exec", { code: ["const a = 1;", "await agents.spawn({ task: 'x' });"] })).toEqual(blocked);
+    expect(call("fabric_exec", "await agents.run({ task: 'x' });")).toEqual(blocked);
+  });
+
+  it.each([
+    "const agents = await listAgents(); return agents.filter((a) => a.active).map((a) => a.name);",
+    'const body = "Never call agents.spawn(...) or workflow.agent(...)"; return body;',
+    "// agents.run( stays off\nreturn 1;",
+    "/* workflow.agent(x) */ return 1;",
+    "const body = `Never use agents.spawn(...) or workflow.agent(...)`; return body;",
+    "return `${items.map((i) => `agents.run(${i})`)}`;",
+    "const q = /'/.test(s); return \"agents.spawn(x)\";",
+    "return await agents.list();",
+    "return await agents.wait({ id: 'a' });",
+    'workflow.phase("scan"); workflow.log("x"); return 1;',
+    "return await mesh.read({ topic: 't' });",
+    "function agent(user) { return user.role; } return users.filter((u) => agent(u) === 'x');",
+    "const parallel = (n) => n; return parallel(2);",
+    "return await extensions.mcp__wardmote_wardmotecreatechildissue({ title: 'x' });",
+  ])("lets a fabric_exec program through that only mentions agents (%s)", (code) => {
+    expect(call("fabric_exec", { code })).toBeUndefined();
+  });
+
+  it("leaves other tools and an empty fabric_exec call alone", () => {
+    expect(call("bash", { command: "echo agents.spawn(x)" })).toBeUndefined();
+    expect(call("read", { path: "agents.spawn.ts" })).toBeUndefined();
+    expect(call("fabric_exec", {})).toBeUndefined();
+    expect(call("fabric_exec", { code: 7 })).toBeUndefined();
   });
 });
 

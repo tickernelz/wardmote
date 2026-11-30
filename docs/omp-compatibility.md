@@ -38,6 +38,31 @@ Checked on the host that runs Wardmote (`omp 19.3.0`), plus the packed
 | 19.2.1 `--no-tools` refuses `--extension`, `-e`, `--hook` and `--trusted-extension` ("--no-tools cannot be combined with --extension…") and loads no extensions, MCP, LSP or memory | Wardmote always passes its own MCP and tool-guard extensions, so a run of an agent with **Disable default tools** (`noTools`) does not start on 19.2.1 or newer. The toggle hint says so; limit tools with the tool allowlist (`tools`). The only saved agent with the toggle on is terminated. |
 | 19.3.0 adds `gitlab` as a built-in tool | The read-only profile allows its read operations and blocks the rest, like `github`. |
 
+## Subagents are off
+
+`omp_local` never starts OMP subagents. Parallel and delegated work goes through Wardmote child
+issues (`wardmoteCreateChildIssue`) or new issues (`wardmoteCreateIssue`). The run's system
+prompt says so, and the tool guard refuses the calls below with the same instruction.
+
+| Surface | Closed by | Checked |
+| --- | --- | --- |
+| `task` tool | The overlay pins `task.maxRecursionDepth: 0`, so OMP never registers it; the guard also refuses it | `task` is listed without the overlay and missing with it on 19.3.0 (PC), 18.20.0 (lab0) and 18.18.6 (integron) |
+| `vibe_spawn`, `vibe_send` | Only registered by interactive `/vibe`, never over RPC; the guard refuses them anyway | `createVibeTools` is wired from `activateVibeTools` in `interactive-mode.ts` only (19.3.0) |
+| Fabric `agents.run`, `spawn`, `create`, `handoff`, `ask`, `tell`, `steer` and the other agent-risk members, `workflow.agent`, `parallel`, `pipeline`, `council.run`, `rlm.query`, `mesh.publish`, `put`, `delete` | The guard refuses a `fabric_exec` program that calls them (strings, comments and template text are ignored, so a local `agents` array or a comment body is fine). The run env also pins `OMP_FABRIC_DEPTH` to `Number.MAX_SAFE_INTEGER`, so `AgentManager.spawn` throws `Fabric agent depth limit reached` even when the program reaches `agents` some way the guard cannot read | Fabric 1.28.1 (PC) and 1.27.2 (lab0): depth unset or 2 reaches the next check, depth 3 and the pinned value are refused. Integron has no Fabric |
+
+Left open on purpose: `agents.list`, `wait`, `status`, `log` and the other read members,
+`workflow.phase`, `log`, `item`, `event`, `configure`, and `mesh.read`, `get`, `list`,
+`members`, `self` start nothing and only report. OMP has no `hub` or `delegate` model tool in
+18.18.6, 18.20.2 or 19.3.0 (`hub` is a slash command). A shell command that starts another
+`omp` process is not blocked; that child inherits the pinned `OMP_FABRIC_DEPTH`, so its Fabric
+agents stay off.
+
+Cost of the pin: every command an agent runs inherits `OMP_FABRIC_DEPTH`, and the OMP Fabric
+suite constructs `AgentManager` without clearing it. Run that suite as
+`env -u OMP_FABRIC_DEPTH bun --bun node_modules/vitest/vitest.mjs run` (measured on Fabric
+1.28.1: `agent-cwd` and `actor-manager` pass 74 of 74 without the variable and fail 33 with it,
+all with `Fabric agent depth limit reached (3)`).
+
 ## Other hosts
 
 Integron runs 18.18.6 and lab0 runs 18.20.2. Both are above the minimum and nothing in this

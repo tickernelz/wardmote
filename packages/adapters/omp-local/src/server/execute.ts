@@ -85,6 +85,11 @@ import { resolveOmpModelContextWindow } from "./models.js";
 import { ensureOmpSkills } from "./skills.js";
 import { writeOmpSettingsOverlay, type OmpSettingsOverlay } from "./settings-overlay.js";
 import { createOmpModelFallbackTracker, ompFallbackChain, ompFallbackHold, type OmpModelFallbackTracker } from "./model-fallback.js";
+import {
+  OMP_FABRIC_AGENT_DEPTH_ENV,
+  OMP_FABRIC_AGENT_DEPTH_PIN,
+  OMP_SUBAGENT_PROMPT_LINE,
+} from "./subagent-gate.js";
 import { writeOmpToolGuardExtension, type OmpToolGuardExtension } from "./tool-guard.js";
 import { prependPythonPath, writeOmpPythonEnvBridge, type OmpPythonEnvBridge } from "./python-env.js";
 import {
@@ -518,7 +523,7 @@ async function buildPrompts(input: {
 
   const contractTemplate = wardmoteAgentPromptTemplate(input.wardmoteAccess);
   const wardmoteContract = renderTemplate(contractTemplate, templateData);
-  const systemPrompt = joinPromptSections([instructions, wardmoteContract, OMP_TODO_PROMPT_LINE]);
+  const systemPrompt = joinPromptSections([instructions, wardmoteContract, OMP_TODO_PROMPT_LINE, OMP_SUBAGENT_PROMPT_LINE]);
   const promptTemplate = asString(input.config.promptTemplate, OMP_HEARTBEAT_PROMPT_TEMPLATE);
   const bootstrapTemplate = asString(input.config.bootstrapPromptTemplate, "");
   const bootstrapPrompt = !input.resumedSession && bootstrapTemplate.trim()
@@ -578,6 +583,7 @@ export function applyOmpRuntimeToggleEnv(
   if (asBoolean(config.noTitle, true)) env.PI_NO_TITLE = "1";
   else delete env.PI_NO_TITLE;
   env.OMP_MCP_STARTUP_TIMEOUT_MS = "0";
+  env[OMP_FABRIC_AGENT_DEPTH_ENV] = OMP_FABRIC_AGENT_DEPTH_PIN;
 }
 
 export function applyRuntimeToolAccess(
