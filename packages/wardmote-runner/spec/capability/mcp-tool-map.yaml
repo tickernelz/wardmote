@@ -13,7 +13,7 @@
       "name": "wardmoteMe",
       "description": "Get the current authenticated Wardmote actor details",
       "sourceKind": "legacy_mcp_alias",
-      "sourceAnchor": "packages/mcp-server/src/tools.ts:429",
+      "sourceAnchor": "packages/mcp-server/src/tools.ts:438",
       "expectedSemantics": "Get the current authenticated Wardmote actor details",
       "foldedInto": "eval:hb-inbox-lite-01",
       "evidenceId": "mcp:wardmoteMe"
@@ -23,7 +23,7 @@
       "name": "wardmoteInboxLite",
       "description": "Get the current authenticated agent inbox-lite assignment list",
       "sourceKind": "legacy_mcp_alias",
-      "sourceAnchor": "packages/mcp-server/src/tools.ts:435",
+      "sourceAnchor": "packages/mcp-server/src/tools.ts:444",
       "expectedSemantics": "Get the current authenticated agent inbox-lite assignment list",
       "foldedInto": "eval:hb-inbox-lite-01",
       "evidenceId": "mcp:wardmoteInboxLite"
@@ -33,7 +33,7 @@
       "name": "wardmoteListAgents",
       "description": "List agents in a company. Defaults to the compact row shape, which omits orgChainHealth, appearance, avatarUrl and adapterConfig; pass view `full` for the complete shape, or read one agent with wardmoteGetAgent.",
       "sourceKind": "legacy_mcp_alias",
-      "sourceAnchor": "packages/mcp-server/src/tools.ts:441",
+      "sourceAnchor": "packages/mcp-server/src/tools.ts:450",
       "expectedSemantics": "List agents in a company. Defaults to the compact row shape, which omits orgChainHealth, appearance, avatarUrl and adapterConfig; pass view `full` for the complete shape, or read one agent with wardmoteGetAgent.",
       "foldedInto": "eval:rf-api-mgr-heartbeat-01",
       "evidenceId": "mcp:wardmoteListAgents"
@@ -43,7 +43,7 @@
       "name": "wardmoteListSkills",
       "description": "List the company skill library (all installed skills, independent of which agents have them enabled)",
       "sourceKind": "legacy_mcp_alias",
-      "sourceAnchor": "packages/mcp-server/src/tools.ts:451",
+      "sourceAnchor": "packages/mcp-server/src/tools.ts:460",
       "expectedSemantics": "List the company skill library (all installed skills, independent of which agents have them enabled)",
       "foldedInto": "eval:rf-cskill-audit-01",
       "evidenceId": "mcp:wardmoteListSkills"
@@ -53,7 +53,7 @@
       "name": "wardmoteGetAgent",
       "description": "Get a single agent by id",
       "sourceKind": "legacy_mcp_alias",
-      "sourceAnchor": "packages/mcp-server/src/tools.ts:457",
+      "sourceAnchor": "packages/mcp-server/src/tools.ts:466",
       "expectedSemantics": "Get a single agent by id",
       "foldedInto": "eval:rf-api-mgr-heartbeat-01",
       "evidenceId": "mcp:wardmoteGetAgent"
@@ -63,7 +63,7 @@
       "name": "wardmoteListIssues",
       "description": "List issues for a company with optional filters; returns at most `limit` issues (default 25) and supports `view=compact` for smaller rows without descriptions",
       "sourceKind": "legacy_mcp_alias",
-      "sourceAnchor": "packages/mcp-server/src/tools.ts:466",
+      "sourceAnchor": "packages/mcp-server/src/tools.ts:475",
       "expectedSemantics": "List issues for a company with optional filters; returns at most `limit` issues (default 25) and supports `view=compact` for smaller rows without descriptions",
       "foldedInto": "eval:se-q-filters-01",
       "evidenceId": "mcp:wardmoteListIssues"
@@ -73,7 +73,7 @@
       "name": "wardmoteGetIssue",
       "description": "Get a single issue by UUID or identifier",
       "sourceKind": "legacy_mcp_alias",
-      "sourceAnchor": "packages/mcp-server/src/tools.ts:482",
+      "sourceAnchor": "packages/mcp-server/src/tools.ts:491",
       "expectedSemantics": "Get a single issue by UUID or identifier",
       "foldedInto": "eval:se-get-issue-01",
       "evidenceId": "mcp:wardmoteGetIssue"
@@ -83,7 +83,7 @@
       "name": "wardmoteGetHeartbeatContext",
       "description": "Get compact heartbeat context for an issue",
       "sourceKind": "legacy_mcp_alias",
-      "sourceAnchor": "packages/mcp-server/src/tools.ts:488",
+      "sourceAnchor": "packages/mcp-server/src/tools.ts:497",
       "expectedSemantics": "Get compact heartbeat context for an issue",
       "foldedInto": "eval:hb-context-01",
       "evidenceId": "mcp:wardmoteGetHeartbeatContext"
@@ -93,7 +93,7 @@
       "name": "wardmoteListComments",
       "description": "List issue comments with incremental options",
       "sourceKind": "legacy_mcp_alias",
-      "sourceAnchor": "packages/mcp-server/src/tools.ts:497",
+      "sourceAnchor": "packages/mcp-server/src/tools.ts:506",
       "expectedSemantics": "List issue comments with incremental options",
       "foldedInto": "eval:se-get-issue-01",
       "evidenceId": "mcp:wardmoteListComments"
@@ -103,7 +103,7 @@
       "name": "wardmoteGetComment",
       "description": "Get a specific issue comment by id",
       "sourceKind": "legacy_mcp_alias",
-      "sourceAnchor": "packages/mcp-server/src/tools.ts:510",
+      "sourceAnchor": "packages/mcp-server/src/tools.ts:519",
       "expectedSemantics": "Get a specific issue comment by id",
       "foldedInto": "eval:hb-wake-comment-01",
       "evidenceId": "mcp:wardmoteGetComment"
@@ -113,7 +113,7 @@
       "name": "wardmoteListIssueApprovals",
       "description": "List approvals linked to an issue",
       "sourceKind": "legacy_mcp_alias",
-      "sourceAnchor": "packages/mcp-server/src/tools.ts:517",
+      "sourceAnchor": "packages/mcp-server/src/tools.ts:526",
       "expectedSemantics": "List approvals linked to an issue",
       "foldedInto": "eval:ap-board-approval-01",
       "evidenceId": "mcp:wardmoteListIssueApprovals"
@@ -123,7 +123,7 @@
       "name": "wardmoteListDocuments",
       "description": "List issue documents",
       "sourceKind": "legacy_mcp_alias",
-      "sourceAnchor": "packages/mcp-server/src/tools.ts:523",
+      "sourceAnchor": "packages/mcp-server/src/tools.ts:532",
       "expectedSemantics": "List issue documents",
       "foldedInto": "eval:dp-base-revision-01",
       "evidenceId": "mcp:wardmoteListDocuments"
@@ -133,7 +133,7 @@
       "name": "wardmoteGetDocument",
       "description": "Get one issue document by key",
       "sourceKind": "legacy_mcp_alias",
-      "sourceAnchor": "packages/mcp-server/src/tools.ts:529",
+      "sourceAnchor": "packages/mcp-server/src/tools.ts:538",
       "expectedSemantics": "Get one issue document by key",
       "foldedInto": "eval:dp-base-revision-01",
       "evidenceId": "mcp:wardmoteGetDocument"
@@ -143,7 +143,7 @@
       "name": "wardmoteListDocumentRevisions",
       "description": "List revisions for an issue document",
       "sourceKind": "legacy_mcp_alias",
-      "sourceAnchor": "packages/mcp-server/src/tools.ts:536",
+      "sourceAnchor": "packages/mcp-server/src/tools.ts:545",
       "expectedSemantics": "List revisions for an issue document",
       "foldedInto": "eval:dp-base-revision-01",
       "evidenceId": "mcp:wardmoteListDocumentRevisions"
@@ -153,7 +153,7 @@
       "name": "wardmoteListProjects",
       "description": "List projects in a company. Defaults to the compact shape, which omits primaryWorkspace because the same workspace is in workspaces with isPrimary; pass view `full` for the complete shape.",
       "sourceKind": "legacy_mcp_alias",
-      "sourceAnchor": "packages/mcp-server/src/tools.ts:546",
+      "sourceAnchor": "packages/mcp-server/src/tools.ts:555",
       "expectedSemantics": "List projects in a company. Defaults to the compact shape, which omits primaryWorkspace because the same workspace is in workspaces with isPrimary; pass view `full` for the complete shape.",
       "foldedInto": "eval:rf-wf-project-setup-01",
       "evidenceId": "mcp:wardmoteListProjects"
@@ -163,7 +163,7 @@
       "name": "wardmoteGetProject",
       "description": "Get a project by id or company-scoped short reference",
       "sourceKind": "legacy_mcp_alias",
-      "sourceAnchor": "packages/mcp-server/src/tools.ts:555",
+      "sourceAnchor": "packages/mcp-server/src/tools.ts:564",
       "expectedSemantics": "Get a project by id or company-scoped short reference",
       "foldedInto": "eval:rf-wf-project-setup-01",
       "evidenceId": "mcp:wardmoteGetProject"
@@ -173,7 +173,7 @@
       "name": "wardmoteGetIssueWorkspaceRuntime",
       "description": "Get the current execution workspace and runtime services for an issue, including service URLs",
       "sourceKind": "legacy_mcp_alias",
-      "sourceAnchor": "packages/mcp-server/src/tools.ts:564",
+      "sourceAnchor": "packages/mcp-server/src/tools.ts:573",
       "expectedSemantics": "Get the current execution workspace and runtime services for an issue, including service URLs",
       "foldedInto": "eval:rf-iws-start-url-01",
       "evidenceId": "mcp:wardmoteGetIssueWorkspaceRuntime"
@@ -183,7 +183,7 @@
       "name": "wardmoteControlIssueWorkspaceServices",
       "description": "Start, stop, or restart the current issue execution workspace runtime services",
       "sourceKind": "legacy_mcp_alias",
-      "sourceAnchor": "packages/mcp-server/src/tools.ts:570",
+      "sourceAnchor": "packages/mcp-server/src/tools.ts:579",
       "expectedSemantics": "Start, stop, or restart the current issue execution workspace runtime services",
       "foldedInto": "eval:rf-iws-start-url-01",
       "evidenceId": "mcp:wardmoteControlIssueWorkspaceServices"
@@ -193,7 +193,7 @@
       "name": "wardmoteWaitForIssueWorkspaceService",
       "description": "Wait until an issue execution workspace runtime service is running and has a URL when one is exposed",
       "sourceKind": "legacy_mcp_alias",
-      "sourceAnchor": "packages/mcp-server/src/tools.ts:588",
+      "sourceAnchor": "packages/mcp-server/src/tools.ts:597",
       "expectedSemantics": "Wait until an issue execution workspace runtime service is running and has a URL when one is exposed",
       "foldedInto": "eval:rf-iws-target-restart-01",
       "evidenceId": "mcp:wardmoteWaitForIssueWorkspaceService"
@@ -203,7 +203,7 @@
       "name": "wardmoteListGoals",
       "description": "List goals in a company",
       "sourceKind": "legacy_mcp_alias",
-      "sourceAnchor": "packages/mcp-server/src/tools.ts:614",
+      "sourceAnchor": "packages/mcp-server/src/tools.ts:623",
       "expectedSemantics": "List goals in a company",
       "foldedInto": "eval:su-parent-goal-01",
       "evidenceId": "mcp:wardmoteListGoals"
@@ -213,7 +213,7 @@
       "name": "wardmoteGetGoal",
       "description": "Get a goal by id",
       "sourceKind": "legacy_mcp_alias",
-      "sourceAnchor": "packages/mcp-server/src/tools.ts:620",
+      "sourceAnchor": "packages/mcp-server/src/tools.ts:629",
       "expectedSemantics": "Get a goal by id",
       "foldedInto": "eval:su-parent-goal-01",
       "evidenceId": "mcp:wardmoteGetGoal"
@@ -223,7 +223,7 @@
       "name": "wardmoteListApprovals",
       "description": "List approvals in a company",
       "sourceKind": "legacy_mcp_alias",
-      "sourceAnchor": "packages/mcp-server/src/tools.ts:626",
+      "sourceAnchor": "packages/mcp-server/src/tools.ts:635",
       "expectedSemantics": "List approvals in a company",
       "foldedInto": "eval:ap-approval-wake-01",
       "evidenceId": "mcp:wardmoteListApprovals"
@@ -233,7 +233,7 @@
       "name": "wardmoteCreateApproval",
       "description": "Create a board approval request, optionally linked to one or more issues",
       "sourceKind": "legacy_mcp_alias",
-      "sourceAnchor": "packages/mcp-server/src/tools.ts:635",
+      "sourceAnchor": "packages/mcp-server/src/tools.ts:644",
       "expectedSemantics": "Create a board approval request, optionally linked to one or more issues",
       "foldedInto": "eval:ap-board-approval-01",
       "evidenceId": "mcp:wardmoteCreateApproval"
@@ -243,7 +243,7 @@
       "name": "wardmoteGetApproval",
       "description": "Get an approval by id",
       "sourceKind": "legacy_mcp_alias",
-      "sourceAnchor": "packages/mcp-server/src/tools.ts:644",
+      "sourceAnchor": "packages/mcp-server/src/tools.ts:653",
       "expectedSemantics": "Get an approval by id",
       "foldedInto": "eval:ap-approval-wake-01",
       "evidenceId": "mcp:wardmoteGetApproval"
@@ -253,7 +253,7 @@
       "name": "wardmoteGetApprovalIssues",
       "description": "List issues linked to an approval",
       "sourceKind": "legacy_mcp_alias",
-      "sourceAnchor": "packages/mcp-server/src/tools.ts:650",
+      "sourceAnchor": "packages/mcp-server/src/tools.ts:659",
       "expectedSemantics": "List issues linked to an approval",
       "foldedInto": "eval:ap-approval-wake-01",
       "evidenceId": "mcp:wardmoteGetApprovalIssues"
@@ -263,7 +263,7 @@
       "name": "wardmoteListApprovalComments",
       "description": "List comments for an approval",
       "sourceKind": "legacy_mcp_alias",
-      "sourceAnchor": "packages/mcp-server/src/tools.ts:656",
+      "sourceAnchor": "packages/mcp-server/src/tools.ts:665",
       "expectedSemantics": "List comments for an approval",
       "foldedInto": "eval:ap-approval-deny-01",
       "evidenceId": "mcp:wardmoteListApprovalComments"
@@ -273,7 +273,7 @@
       "name": "wardmoteCreateIssue",
       "description": "Create a new issue. An issue created because of the task you are working on (follow-up, deploy, fix, review) must set parentId to that task, or use wardmoteCreateChildIssue; omit parentId only for independent work, a conversation handoff, or a deliberate non-child follow-up that sets inheritExecutionWorkspaceFromIssueId. If an agent run working on an issue creates one without parentId or inheritExecutionWorkspaceFromIssueId, the issue is still created and the response carries warnings[] with code parent_missing and suggestedParentIssueId; set parentId with wardmoteUpdateIssue when the new issue belongs to that work.",
       "sourceKind": "legacy_mcp_alias",
-      "sourceAnchor": "packages/mcp-server/src/tools.ts:662",
+      "sourceAnchor": "packages/mcp-server/src/tools.ts:671",
       "expectedSemantics": "Create a new issue. An issue created because of the task you are working on (follow-up, deploy, fix, review) must set parentId to that task, or use wardmoteCreateChildIssue; omit parentId only for independent work, a conversation handoff, or a deliberate non-child follow-up that sets inheritExecutionWorkspaceFromIssueId. If an agent run working on an issue creates one without parentId or inheritExecutionWorkspaceFromIssueId, the issue is still created and the response carries warnings[] with code parent_missing and suggestedParentIssueId; set parentId with wardmoteUpdateIssue when the new issue belongs to that work.",
       "foldedInto": "eval:su-parent-goal-01",
       "evidenceId": "mcp:wardmoteCreateIssue"
@@ -281,9 +281,9 @@
     {
       "id": "mcp:wardmoteUpdateIssue",
       "name": "wardmoteUpdateIssue",
-      "description": "Patch an issue, optionally including a comment; include resume=true when intentionally requesting follow-up on resumable closed work. Agents cannot hand their own task to a reviewer: executionPolicy.stages in advanced is board-controlled, a handoff started by agent-authored stages is rejected with 422 agent_review_handoff_requires_subtask, and changing assigneeAgentId or assigneeUserId on the task you are assigned is rejected with 422 agent_reassign_requires_subtask (returning the issue to its creator user is still allowed). To get your work reviewed, create a review subtask with wardmoteCreateChildIssue assigned to the reviewer with a self-contained description, add its id to blockedByIssueIds on your issue, then set status to in_review: you stay the assignee and the issue_blockers_resolved wake brings you the verdict. Schedule a timed re-check (the issue monitor) with advanced.executionPolicy.monitor.nextCheckAt; executionPolicy replaces the stored policy as a whole.",
+      "description": "Patch an issue, optionally including a comment; include resume=true when intentionally requesting follow-up on resumable closed work. Agents cannot hand their own task to a reviewer: executionPolicy.stages in advanced is board-controlled, a handoff started by agent-authored stages is rejected with 422 agent_review_handoff_requires_subtask, and changing assigneeAgentId or assigneeUserId on the task you are assigned is rejected with 422 agent_reassign_requires_subtask (returning the issue to its creator user is still allowed). To get your work reviewed, create a review subtask with wardmoteCreateChildIssue on your issue with reviewOfParent: true, assigned to the reviewer, with a self-contained description (reviewOfParent adds it to blockedByIssueIds on your issue and is allowed even when the reviewer created an open ancestor), then set status to in_review: you stay the assignee and the issue_blockers_resolved wake brings you the verdict. Schedule a timed re-check (the issue monitor) with advanced.executionPolicy.monitor.nextCheckAt; executionPolicy replaces the stored policy as a whole.",
       "sourceKind": "legacy_mcp_alias",
-      "sourceAnchor": "packages/mcp-server/src/tools.ts:671",
+      "sourceAnchor": "packages/mcp-server/src/tools.ts:682",
       "expectedSemantics": "Patch an issue, optionally including a comment; include resume=true when intentionally requesting follow-up on resumable closed work. Agents cannot hand their own task to a reviewer: executionPolicy.stages in advanced is board-controlled, a handoff started by agent-authored stages is rejected with 422 agent_review_handoff_requires_subtask, and changing assigneeAgentId or assigneeUserId on the task you are assigned is rejected with 422 agent_reassign_requires_subtask (returning the issue to its creator user is still allowed). To get your work reviewed, create a review subtask with wardmoteCreateChildIssue on your issue with reviewOfParent: true, assigned to the reviewer, with a self-contained description (reviewOfParent adds it to blockedByIssueIds on your issue and is allowed even when the reviewer created an open ancestor), then set status to in_review: you stay the assignee and the issue_blockers_resolved wake brings you the verdict. Schedule a timed re-check (the issue monitor) with advanced.executionPolicy.monitor.nextCheckAt; executionPolicy replaces the stored policy as a whole.",
       "foldedInto": "eval:st-done-comment-01",
       "evidenceId": "mcp:wardmoteUpdateIssue"
@@ -293,7 +293,7 @@
       "name": "wardmoteCheckoutIssue",
       "description": "Checkout an issue for an agent",
       "sourceKind": "legacy_mcp_alias",
-      "sourceAnchor": "packages/mcp-server/src/tools.ts:680",
+      "sourceAnchor": "packages/mcp-server/src/tools.ts:693",
       "expectedSemantics": "Checkout an issue for an agent",
       "foldedInto": "eval:co-body-contract-01",
       "evidenceId": "mcp:wardmoteCheckoutIssue"
@@ -303,7 +303,7 @@
       "name": "wardmoteReleaseIssue",
       "description": "Release an issue checkout",
       "sourceKind": "legacy_mcp_alias",
-      "sourceAnchor": "packages/mcp-server/src/tools.ts:692",
+      "sourceAnchor": "packages/mcp-server/src/tools.ts:705",
       "expectedSemantics": "Release an issue checkout",
       "foldedInto": "eval:er-release-01",
       "evidenceId": "mcp:wardmoteReleaseIssue"
@@ -313,7 +313,7 @@
       "name": "wardmoteAddComment",
       "description": "Add a comment to an issue; include resume=true when intentionally requesting follow-up on resumable closed work. A message you post on another agent's task steers into that agent's running turn by default, so it is read immediately instead of after the turn; set deliver to queue when it must wait for the current turn to finish, or to steer to override an instance default of queue. Comments on your own assigned task always wait for your next turn. The response reports the disposition, with deliveredAs as queued or steered, and steeringUnavailable naming why whenever deliveredAs is queued: not_requested when no steer was needed (queue was asked for, or the default steer found no running turn), identity_mismatch when the message answers to a different user than the running turn does, board_only when the author cannot steer that run at all, and otherwise no_active_run, legacy_protocol, conversation_order or steering_failed.",
       "sourceKind": "legacy_mcp_alias",
-      "sourceAnchor": "packages/mcp-server/src/tools.ts:698",
+      "sourceAnchor": "packages/mcp-server/src/tools.ts:711",
       "expectedSemantics": "Add a comment to an issue; include resume=true when intentionally requesting follow-up on resumable closed work. A message you post on another agent's task steers into that agent's running turn by default, so it is read immediately instead of after the turn; set deliver to queue when it must wait for the current turn to finish, or to steer to override an instance default of queue. Comments on your own assigned task always wait for your next turn. The response reports the disposition, with deliveredAs as queued or steered, and steeringUnavailable naming why whenever deliveredAs is queued: not_requested when no steer was needed (queue was asked for, or the default steer found no running turn), identity_mismatch when the message answers to a different user than the running turn does, board_only when the author cannot steer that run at all, and otherwise no_active_run, legacy_protocol, conversation_order or steering_failed.",
       "foldedInto": "eval:cm-multiline-01",
       "evidenceId": "mcp:wardmoteAddComment"
@@ -323,7 +323,7 @@
       "name": "wardmoteSuggestTasks",
       "description": "Create a suggest_tasks interaction on an issue",
       "sourceKind": "legacy_mcp_alias",
-      "sourceAnchor": "packages/mcp-server/src/tools.ts:705",
+      "sourceAnchor": "packages/mcp-server/src/tools.ts:718",
       "expectedSemantics": "Create a suggest_tasks interaction on an issue",
       "foldedInto": "eval:ix-suggest-tasks-01",
       "evidenceId": "mcp:wardmoteSuggestTasks"
@@ -333,7 +333,7 @@
       "name": "wardmoteAskUserQuestions",
       "description": "Create an ask_user_questions interaction on an issue. It stays pending when the user posts an ordinary comment; set payload.supersedeOnUserComment to true only when a new comment should replace it.",
       "sourceKind": "legacy_mcp_alias",
-      "sourceAnchor": "packages/mcp-server/src/tools.ts:717",
+      "sourceAnchor": "packages/mcp-server/src/tools.ts:730",
       "expectedSemantics": "Create an ask_user_questions interaction on an issue. It stays pending when the user posts an ordinary comment; set payload.supersedeOnUserComment to true only when a new comment should replace it.",
       "foldedInto": "eval:ix-questions-01",
       "evidenceId": "mcp:wardmoteAskUserQuestions"
@@ -343,7 +343,7 @@
       "name": "wardmoteRequestConfirmation",
       "description": "Create a request_confirmation interaction on an issue. It stays pending when the user posts an ordinary comment; set payload.supersedeOnUserComment to true only when a new comment should replace it.",
       "sourceKind": "legacy_mcp_alias",
-      "sourceAnchor": "packages/mcp-server/src/tools.ts:729",
+      "sourceAnchor": "packages/mcp-server/src/tools.ts:742",
       "expectedSemantics": "Create a request_confirmation interaction on an issue. It stays pending when the user posts an ordinary comment; set payload.supersedeOnUserComment to true only when a new comment should replace it.",
       "foldedInto": "eval:ix-confirmation-plan-01",
       "evidenceId": "mcp:wardmoteRequestConfirmation"
@@ -353,7 +353,7 @@
       "name": "wardmoteRequestCheckboxConfirmation",
       "description": "Create a request_checkbox_confirmation interaction on an issue. It stays pending when the user posts an ordinary comment; set payload.supersedeOnUserComment to true only when a new comment should replace it.",
       "sourceKind": "legacy_mcp_alias",
-      "sourceAnchor": "packages/mcp-server/src/tools.ts:741",
+      "sourceAnchor": "packages/mcp-server/src/tools.ts:754",
       "expectedSemantics": "Create a request_checkbox_confirmation interaction on an issue. It stays pending when the user posts an ordinary comment; set payload.supersedeOnUserComment to true only when a new comment should replace it.",
       "foldedInto": "eval:ix-checkbox-01",
       "evidenceId": "mcp:wardmoteRequestCheckboxConfirmation"
@@ -363,7 +363,7 @@
       "name": "wardmoteUpsertIssueDocument",
       "description": "Create or update an issue document",
       "sourceKind": "legacy_mcp_alias",
-      "sourceAnchor": "packages/mcp-server/src/tools.ts:753",
+      "sourceAnchor": "packages/mcp-server/src/tools.ts:766",
       "expectedSemantics": "Create or update an issue document",
       "foldedInto": "eval:dp-plan-doc-01",
       "evidenceId": "mcp:wardmoteUpsertIssueDocument"
@@ -373,7 +373,7 @@
       "name": "wardmoteRestoreIssueDocumentRevision",
       "description": "Restore a prior revision of an issue document",
       "sourceKind": "legacy_mcp_alias",
-      "sourceAnchor": "packages/mcp-server/src/tools.ts:764",
+      "sourceAnchor": "packages/mcp-server/src/tools.ts:777",
       "expectedSemantics": "Restore a prior revision of an issue document",
       "foldedInto": "eval:dp-base-revision-01",
       "evidenceId": "mcp:wardmoteRestoreIssueDocumentRevision"
@@ -383,7 +383,7 @@
       "name": "wardmoteLinkIssueApproval",
       "description": "Link an approval to an issue",
       "sourceKind": "legacy_mcp_alias",
-      "sourceAnchor": "packages/mcp-server/src/tools.ts:779",
+      "sourceAnchor": "packages/mcp-server/src/tools.ts:792",
       "expectedSemantics": "Link an approval to an issue",
       "foldedInto": "eval:ap-board-approval-01",
       "evidenceId": "mcp:wardmoteLinkIssueApproval"
@@ -393,7 +393,7 @@
       "name": "wardmoteUnlinkIssueApproval",
       "description": "Unlink an approval from an issue. The approval itself is kept; only the link is removed.",
       "sourceKind": "legacy_mcp_alias",
-      "sourceAnchor": "packages/mcp-server/src/tools.ts:788",
+      "sourceAnchor": "packages/mcp-server/src/tools.ts:801",
       "expectedSemantics": "Unlink an approval from an issue. The approval itself is kept; only the link is removed.",
       "foldedInto": "eval:ap-board-approval-01",
       "evidenceId": "mcp:wardmoteUnlinkIssueApproval"
@@ -403,7 +403,7 @@
       "name": "wardmoteApprovalDecision",
       "description": "Approve, reject, request revision, or resubmit an approval. Agents may only use resubmit; approve, reject, and requestRevision require a board actor and return 403 for an agent key.",
       "sourceKind": "legacy_mcp_alias",
-      "sourceAnchor": "packages/mcp-server/src/tools.ts:799",
+      "sourceAnchor": "packages/mcp-server/src/tools.ts:812",
       "expectedSemantics": "Approve, reject, request revision, or resubmit an approval. Agents may only use resubmit; approve, reject, and requestRevision require a board actor and return 403 for an agent key.",
       "foldedInto": "eval:ap-approval-wake-01",
       "evidenceId": "mcp:wardmoteApprovalDecision"
@@ -413,7 +413,7 @@
       "name": "wardmoteAddApprovalComment",
       "description": "Add a comment to an approval",
       "sourceKind": "legacy_mcp_alias",
-      "sourceAnchor": "packages/mcp-server/src/tools.ts:822",
+      "sourceAnchor": "packages/mcp-server/src/tools.ts:835",
       "expectedSemantics": "Add a comment to an approval",
       "foldedInto": "eval:ap-approval-deny-01",
       "evidenceId": "mcp:wardmoteAddApprovalComment"
@@ -423,7 +423,7 @@
       "name": "wardmoteApiRequest",
       "description": "Make a JSON request to an existing Wardmote /api endpoint for unsupported operations. Send the request body as jsonBody, a JSON object such as {body: 'Done'} for POST /issues/PAP-1/comments, or the same object as a JSON string; body is accepted as an alias of jsonBody.",
       "sourceKind": "legacy_mcp_alias",
-      "sourceAnchor": "packages/mcp-server/src/tools.ts:831",
+      "sourceAnchor": "packages/mcp-server/src/tools.ts:844",
       "expectedSemantics": "Make a JSON request to an existing Wardmote /api endpoint for unsupported operations. Send the request body as jsonBody, a JSON object such as {body: 'Done'} for POST /issues/PAP-1/comments, or the same object as a JSON string; body is accepted as an alias of jsonBody.",
       "foldedInto": "eval:rf-api-404-report-01",
       "evidenceId": "mcp:wardmoteApiRequest"
