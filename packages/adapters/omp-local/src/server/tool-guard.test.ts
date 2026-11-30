@@ -134,6 +134,12 @@ describe("OMP tool guard extension in a read_only run", () => {
   it.each([
     ["write", { path: "x.txt", content: "hello" }],
     ["write", { path: "[x.txt#ABCD]", content: "hello" }],
+    ["write", { path: "xd://a:conflict://1", content: "x" }],
+    ["write", { path: "xd://x:conflict://*", content: "x" }],
+    ["write", { path: "[xd://x:conflict://1]", content: "x" }],
+    ["write", { path: "xd://ast_edit:raw", content: "{}" }],
+    ["write", { path: "xd://lsp/notes", content: "{}" }],
+    ["write", { path: "xd://", content: "{}" }],
     ["edit", { path: "x.txt", input: "patch" }],
     ["apply_patch", { input: "*** Begin Patch" }],
     ["ast_edit", { ops: [{ pat: "a", out: "b" }], paths: ["src"] }],

@@ -31,7 +31,7 @@ Checked on the host that runs Wardmote (`omp 19.3.0`), plus the packed
 
 | OMP change | Effect on Wardmote |
 | --- | --- |
-| 19.1.0 replaces `xd://` tool devices with tool commands run inside `bash` | A tool command still raises its own `tool_call` event under its own name, so the read-only gate sees it. The `write` carve-out for `xd://` paths stays because the 18.x hosts still dispatch tools through it; 19.3.0 rejects such a path as an unknown URI-like target, so it cannot be used to write a file there. |
+| 19.1.0 replaces `xd://` tool devices with tool commands run inside `bash` | A tool command still raises its own `tool_call` event under its own name, so the read-only gate sees it. The `write` carve-out for `xd://` paths stays because the 18.x hosts still dispatch tools through it, but only for a bare device name (`xd://<tool>`): 19.3.0 `write` strips a `<prefix>:` in front of `conflict://` before it checks the target (`recoverConflictUriPrefix`, then `assertWriteTargetAddressable`), so `xd://a:conflict://1` would reach the conflict handler and could rewrite a file that holds conflict markers; the gate rejects any `:`, `/`, `?` or `#` after the device name. |
 | 19.1.0 `ask` is one HTML-form `form` request over RPC | The adapter does not answer UI requests. `ask` is interactive-only and no recorded run in the last five days called it. |
 | 19.3.0 `bash` and eval `sh` no longer accept `cwd` | Agents start in the session directory and use `cd <path> && …`. Nothing in the adapter passes `cwd`. |
 | 19.3.0 stops importing other agents' configuration | Project discovery is limited to MCP servers, skills, commands and `.claude/CLAUDE.md`. Wardmote injects its own skills and instructions, so nothing changes for runs. |

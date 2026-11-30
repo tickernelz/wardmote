@@ -25,8 +25,10 @@ function lower(value) {
   return typeof value === "string" ? value.trim().toLowerCase() : "";
 }
 
+const XD_DEVICE_PATH = /^\\[?xd:\\/\\/[a-z0-9_-]+\\]?$/;
+
 function writeTargetsDevice(input) {
-  return lower(input && input.path).replace(/^\\[/, "").startsWith("xd://");
+  return XD_DEVICE_PATH.test(lower(input && input.path));
 }
 
 function lspMayWrite(input) {
