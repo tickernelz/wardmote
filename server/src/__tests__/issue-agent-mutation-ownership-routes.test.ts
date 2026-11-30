@@ -1811,7 +1811,8 @@ describe("agent issue mutation checkout ownership", () => {
     });
 
     expect(res.status, JSON.stringify(res.body)).toBe(403);
-    expect(res.body.error).toBe("Agents may only name themselves as an unblock owner");
+    expect(res.body.error).toContain("Agents may only name themselves as an unblock owner");
+    expect(res.body.error).toContain("blockedByIssueIds");
     expect(mockIssueService.update).not.toHaveBeenCalled();
   });
 
@@ -1826,7 +1827,7 @@ describe("agent issue mutation checkout ownership", () => {
     });
 
     expect(res.status, JSON.stringify(res.body)).toBe(403);
-    expect(res.body.error).toBe("Agents may only name themselves as an unblock owner");
+    expect(res.body.error).toContain("Agents may only name themselves as an unblock owner");
     expect(mockIssueService.update).not.toHaveBeenCalled();
   });
 

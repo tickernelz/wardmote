@@ -140,6 +140,25 @@ describe("generated Wardmote API tools", () => {
     expect(JSON.parse(String(init.body))).toEqual({ title: "Child", status: "todo" });
   });
 
+  it("creates a child issue without a status and accepts the parent under the name create-issue uses", async () => {
+    const fetchMock = vi.fn().mockImplementation(async () => mockJsonResponse({ id: "child-2" }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const bare = await getTool("wardmoteCreateChildIssue").execute({ issueId: "PAP-1135", title: "Child" });
+    const aliased = await getTool("wardmoteCreateChildIssue").execute({ parentId: "PAP-1135", title: "Child" });
+    const both = await getTool("wardmoteCreateChildIssue").execute({ issueId: "PAP-1135", parentId: "PAP-9", title: "Child" });
+
+    expect(bare.isError).toBeFalsy();
+    expect(aliased.isError).toBeFalsy();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    for (const [url, init] of fetchMock.mock.calls as Array<[URL, RequestInit]>) {
+      expect(String(url)).toBe("http://localhost:3100/api/issues/PAP-1135/children");
+      expect(JSON.parse(String(init.body))).toEqual({ title: "Child" });
+    }
+    expect(both.isError).toBe(true);
+    expect(both.content[0]?.text).toContain('unknown argument "parentId"');
+  });
+
   it("reports a failed request instead of throwing", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(mockJsonResponse({ error: "nope" }, 403)));
 

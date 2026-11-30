@@ -1561,7 +1561,7 @@ export function pipelineRoutes(db: Db, options: Parameters<typeof pipelineServic
         .then((rows) => rows[0] ?? null);
 
       if (existing && !req.body.baseRevisionId) {
-        throw conflict("Pipeline case document update requires baseRevisionId", {
+        throw conflict(`Pipeline case document update requires baseRevisionId: set it to ${existing.document.latestRevisionId} (the current latestRevisionId) and send the update again`, {
           code: "stale_base_revision",
           latestRevisionId: existing.document.latestRevisionId,
           latestRevisionNumber: existing.document.latestRevisionNumber,

@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { eq } from "drizzle-orm";
 import request from "supertest";
 import { expect, it } from "vitest";
 import { issues } from "@tickernelz/wardmote-db";
@@ -86,6 +87,15 @@ describeEmbeddedPostgres("issue list parentIssueId query alias", () => {
   it("filters children by ?parentIssueId=", async () => {
     const seeded = await seed();
     expect(await listIds(seeded, { parentIssueId: seeded.parentId })).toEqual(childrenOfParent(seeded));
+  });
+
+  it("accepts the parent's identifier in place of its id", async () => {
+    const seeded = await seed();
+    await ctx.db.update(issues).set({ identifier: "ZHA-9001" }).where(eq(issues.id, seeded.parentId));
+    expect(await listIds(seeded, { parentId: "ZHA-9001" })).toEqual(childrenOfParent(seeded));
+    expect(await listIds(seeded, { parentIssueId: "ZHA-9001" })).toEqual(childrenOfParent(seeded));
+    expect(await listIds(seeded, { descendantOf: "ZHA-9001" })).toEqual(childrenOfParent(seeded));
+    expect(await blockedCount(seeded, { parentId: "ZHA-9001" })).toEqual({ count: 1 });
   });
 
   it("prefers ?parentId= when both spellings are present", async () => {

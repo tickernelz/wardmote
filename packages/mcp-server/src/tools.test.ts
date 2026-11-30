@@ -173,6 +173,17 @@ describe("wardmote MCP tools", () => {
     });
   });
 
+  it("lists the children of an issue by parentId", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(mockJsonResponse([]));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const response = await getTool("wardmoteListIssues").execute({ parentId: "ZHA-8203", descendantOf: "ZHA-8000", limit: 50 });
+
+    expect(response.isError).toBeFalsy();
+    const params = new URL(String(fetchMock.mock.calls[0]![0])).searchParams;
+    expect(Object.fromEntries(params)).toEqual({ parentId: "ZHA-8203", descendantOf: "ZHA-8000", limit: "50" });
+  });
+
   it("rejects a misspelled argument instead of dropping it and suggests the real one", async () => {
     const fetchMock = vi.fn().mockResolvedValue(mockJsonResponse([]));
     vi.stubGlobal("fetch", fetchMock);
@@ -640,6 +651,40 @@ describe("wardmote MCP tools", () => {
       status: "done",
       executionPolicy: { monitor: { nextCheckAt: "2026-01-01T00:00:00.000Z" } },
     });
+  });
+
+  it("accepts issue body fields given at the top level as if they were in advanced", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(mockJsonResponse({ ok: true }));
+    vi.stubGlobal("fetch", fetchMock);
+    const monitor = { monitor: { nextCheckAt: "2026-01-01T00:00:00.000Z" } };
+
+    await getTool("wardmoteUpdateIssue").execute({
+      issueId: "PAP-1135",
+      status: "blocked",
+      executionPolicy: monitor,
+      unblockDescriptor: { owner: { agentId: "22222222-2222-2222-2222-222222222222" }, action: "review" },
+      advanced: { executionPolicy: { monitor: { nextCheckAt: "2027-01-01T00:00:00.000Z" } } },
+    });
+    await getTool("wardmoteCreateIssue").execute({ title: "Follow-up", projectWorkspaceId: "55555555-5555-4555-8555-555555555555" });
+
+    const bodies = fetchMock.mock.calls.map(([, init]) => JSON.parse(String((init as RequestInit).body)));
+    expect(bodies[0]).toEqual({
+      status: "blocked",
+      executionPolicy: { monitor: { nextCheckAt: "2027-01-01T00:00:00.000Z" } },
+      unblockDescriptor: { owner: { agentId: "22222222-2222-2222-2222-222222222222" }, action: "review" },
+    });
+    expect(bodies[1]).toMatchObject({ title: "Follow-up", projectWorkspaceId: "55555555-5555-4555-8555-555555555555" });
+  });
+
+  it("still rejects an issue argument that is in no body schema", async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+
+    const response = await getTool("wardmoteUpdateIssue").execute({ issueId: "PAP-1135", statuss: "done" });
+
+    expect(response.isError).toBe(true);
+    expect(response.content[0]?.text).toContain('unknown argument "statuss"');
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it("points a top-level monitor argument at advanced.executionPolicy.monitor.nextCheckAt", async () => {

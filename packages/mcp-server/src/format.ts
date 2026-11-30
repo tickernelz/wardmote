@@ -71,6 +71,37 @@ export function assertKnownArguments(input: Record<string, unknown>, known: read
   throw new UnknownArgumentError(`${messages.join("\n")}\nvalid arguments: ${[...known].sort().join(", ")}`);
 }
 
+export function routeAdvancedArguments(
+  input: Record<string, unknown>,
+  shapeKeys: readonly string[],
+  advancedKeys: readonly string[],
+): Record<string, unknown> {
+  if (!shapeKeys.includes("advanced")) return input;
+  const moved: Record<string, unknown> = {};
+  const kept: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(input)) {
+    if (!shapeKeys.includes(key) && advancedKeys.includes(key)) moved[key] = value;
+    else kept[key] = value;
+  }
+  if (Object.keys(moved).length === 0) return input;
+  const advanced = kept.advanced;
+  if (advanced !== undefined && (advanced === null || typeof advanced !== "object" || Array.isArray(advanced))) return input;
+  return { ...kept, advanced: { ...moved, ...(advanced as Record<string, unknown> | undefined) } };
+}
+
+export function renameAliasedArguments(
+  input: Record<string, unknown>,
+  aliases: Readonly<Record<string, string>>,
+): Record<string, unknown> {
+  let next = input;
+  for (const [alias, canonical] of Object.entries(aliases)) {
+    if (!(alias in next) || canonical in next) continue;
+    const { [alias]: value, ...rest } = next;
+    next = { ...rest, [canonical]: value };
+  }
+  return next;
+}
+
 export function formatErrorResponse(error: unknown): McpTextResponse {
   if (error instanceof WardmoteApiError) {
     return {

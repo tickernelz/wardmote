@@ -464,6 +464,8 @@ const updateIssueRouteSchema = updateIssueSchema.extend({
   interrupt: z.boolean().optional(),
 });
 const ISSUE_MONITOR_SCHEDULE_PATH = "executionPolicy.monitor.nextCheckAt";
+const UNBLOCK_OWNER_SELF_ONLY_MESSAGE =
+  "Agents may only name themselves as an unblock owner (owner: { agentId: <your agent id> }). To wait on a person or another agent, list that dependency in blockedByIssueIds and say who must act in the comment.";
 
 function rejectMisplacedIssueMonitorFields(req: Request, _res: Response, next: NextFunction) {
   const body = req.body;
@@ -8492,6 +8494,10 @@ export function issueRoutes(
     return rawId;
   }
 
+  async function resolveIssueFilterId(raw: unknown): Promise<string | undefined> {
+    return typeof raw === "string" && raw.trim().length > 0 ? resolveIssueRouteId(raw.trim()) : undefined;
+  }
+
   async function resolveIssueProjectAndGoal(issue: {
     companyId: string;
     projectId: string | null;
@@ -9043,10 +9049,9 @@ export function issueRoutes(
       workspaceId: req.query.workspaceId as string | undefined,
       executionWorkspaceId: req.query.executionWorkspaceId as
         string | undefined,
-      parentId: (req.query.parentId ?? req.query.parentIssueId) as
-        string | undefined,
-      descendantOf: req.query.descendantOf as string | undefined,
-      createdFromIssueId: req.query.createdFromIssueId as string | undefined,
+      parentId: await resolveIssueFilterId(req.query.parentId ?? req.query.parentIssueId),
+      descendantOf: await resolveIssueFilterId(req.query.descendantOf),
+      createdFromIssueId: await resolveIssueFilterId(req.query.createdFromIssueId),
       labelId: labelIds.length > 0 ? labelIds : undefined,
       priority: priorities.length > 0 ? priorities : undefined,
       createdByAgentId,
@@ -9319,10 +9324,9 @@ export function issueRoutes(
       workspaceId: req.query.workspaceId as string | undefined,
       executionWorkspaceId: req.query.executionWorkspaceId as
         string | undefined,
-      parentId: (req.query.parentId ?? req.query.parentIssueId) as
-        string | undefined,
-      descendantOf: req.query.descendantOf as string | undefined,
-      createdFromIssueId: req.query.createdFromIssueId as string | undefined,
+      parentId: await resolveIssueFilterId(req.query.parentId ?? req.query.parentIssueId),
+      descendantOf: await resolveIssueFilterId(req.query.descendantOf),
+      createdFromIssueId: await resolveIssueFilterId(req.query.createdFromIssueId),
       labelId: req.query.labelId as string | undefined,
       originKind: req.query.originKind as string | undefined,
       originKindPrefix: req.query.originKindPrefix as string | undefined,
@@ -15198,9 +15202,7 @@ export function issueRoutes(
           !isCompanyOwnerAgentActor(req) &&
           (owner === "board" || "userId" in owner)
         ) {
-          throw forbidden(
-            "Agents may only name themselves as an unblock owner",
-          );
+          throw forbidden(UNBLOCK_OWNER_SELF_ONLY_MESSAGE);
         }
         if (owner !== "board" && "agentId" in owner) {
           const target = await db
@@ -15223,9 +15225,7 @@ export function issueRoutes(
             !isCompanyOwnerAgentActor(req) &&
             req.actor.agentId !== owner.agentId
           ) {
-            throw forbidden(
-              "Agents may only name themselves as an unblock owner",
-            );
+            throw forbidden(UNBLOCK_OWNER_SELF_ONLY_MESSAGE);
           }
         } else if (owner !== "board" && "userId" in owner) {
           const member = await db

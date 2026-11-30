@@ -24,7 +24,7 @@ import {
   upsertIssueDocumentSchema,
 } from "@tickernelz/wardmote-shared/validators/issue";
 import { WardmoteApiClient } from "./client.js";
-import { assertKnownArguments, formatErrorResponse, formatTextResponse } from "./format.js";
+import { assertKnownArguments, formatErrorResponse, formatTextResponse, routeAdvancedArguments } from "./format.js";
 
 export interface ToolAnnotations {
   readOnlyHint?: boolean;
@@ -50,15 +50,18 @@ function makeTool<TSchema extends z.ZodRawShape>(
   schema: z.ZodObject<TSchema>,
   execute: (input: z.infer<typeof schema>) => Promise<unknown>,
   annotations?: ToolAnnotations,
+  advancedKeys: readonly string[] = [],
 ): ToolDefinition {
   return {
     name,
     description,
     schema,
     ...(annotations ? { annotations } : {}),
-    execute: async (input) => {
+    execute: async (rawInput) => {
       try {
-        assertKnownArguments(input, Object.keys(schema.shape));
+        const shapeKeys = Object.keys(schema.shape);
+        const input = routeAdvancedArguments(rawInput, shapeKeys, advancedKeys);
+        assertKnownArguments(input, shapeKeys);
         const parsed = schema.parse(input);
         return formatTextResponse(await execute(parsed));
       } catch (error) {
@@ -151,6 +154,9 @@ const listIssuesSchema = z.object({
   includeRoutineExecutions: z.boolean().optional(),
   includeLiveDescendantSummary: z.boolean().optional(),
   includeConversations: z.boolean().optional(),
+  parentId: issueIdSchema.optional().describe("Direct children of this issue (id or identifier)"),
+  descendantOf: issueIdSchema.optional(),
+  createdFromIssueId: issueIdSchema.optional(),
   q: z.string().optional(),
   limit: z.number().int().positive().default(25).describe(
     "Maximum issues to return; defaults to 25 to keep the response small, any positive number is accepted. A page with exactly limit rows may have more: pass offset = offset + limit.",
@@ -255,6 +261,9 @@ const updateIssueToolSchema = z
       interrupt: true,
     }),
   ).extend({ blockedReason: z.object({ reason: z.string(), suggestion: z.string(), actions: z.array(z.unknown()).optional(), questions: z.array(z.unknown()).optional() }).optional() });
+
+const createIssueAdvancedKeys = Object.keys(createIssueInputSchema.shape);
+const updateIssueAdvancedKeys = Object.keys(updateIssueSchema.shape);
 
 const checkoutIssueToolSchema = z.object({
   issueId: issueIdSchema,
@@ -667,6 +676,8 @@ export function createToolDefinitions(
         client.requestJson("POST", `/companies/${client.resolveCompanyId(companyId)}/issues`, {
           body: { ...body, ...advanced },
         }),
+      undefined,
+      createIssueAdvancedKeys,
     ),
     makeTool(
       "wardmoteUpdateIssue",
@@ -676,6 +687,8 @@ export function createToolDefinitions(
         client.requestJson("PATCH", `/issues/${encodeURIComponent(issueId)}`, {
           body: { ...body, ...advanced },
         }),
+      undefined,
+      updateIssueAdvancedKeys,
     ),
     makeTool(
       "wardmoteCheckoutIssue",

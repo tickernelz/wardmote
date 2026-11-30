@@ -2,11 +2,19 @@ import { readFileSync } from "node:fs";
 import { z } from "zod";
 import type { WardmoteApiClient } from "./client.js";
 import { expandToolsetUnion } from "./config.js";
-import { assertKnownArguments, formatErrorResponse, formatTextResponse } from "./format.js";
+import { assertKnownArguments, formatErrorResponse, formatTextResponse, renameAliasedArguments } from "./format.js";
 import type { ToolDefinition } from "./tools.js";
 import type { ToolsetName } from "./tool-overrides.js";
 
 const jsonSchemaValue = z.record(z.string(), z.unknown());
+
+const ARGUMENT_ALIASES: Readonly<Record<string, Readonly<Record<string, string>>>> = {
+  "POST /api/issues/{id}/children": { parentId: "issueId", parentIssueId: "issueId" },
+};
+
+const OPTIONAL_BODY_FIELDS: Readonly<Record<string, readonly string[]>> = {
+  "POST /api/issues/{id}/children": ["status"],
+};
 
 const generatedToolSchema = z.object({
   name: z.string(),
@@ -112,7 +120,8 @@ function inputSchema(spec: GeneratedToolSpec): z.ZodObject {
   }
   if (spec.body?.mode === "merge") {
     Object.assign(properties, (spec.body.schema.properties ?? {}) as Record<string, unknown>);
-    required.push(...((spec.body.schema.required ?? []) as string[]));
+    const optional = OPTIONAL_BODY_FIELDS[spec.operationId] ?? [];
+    required.push(...((spec.body.schema.required ?? []) as string[]).filter((name) => !optional.includes(name)));
   } else if (spec.body) {
     properties.body = spec.body.schema;
     if (spec.body.required) required.push("body");
@@ -177,8 +186,9 @@ export function bindGeneratedTools(
       destructiveHint: spec.annotations.destructiveHint,
       idempotentHint: spec.annotations.idempotentHint,
     },
-    execute: async (input: Record<string, unknown>) => {
+    execute: async (rawInput: Record<string, unknown>) => {
       try {
+        const input = renameAliasedArguments(rawInput, ARGUMENT_ALIASES[spec.operationId] ?? {});
         assertKnownArguments(input, Object.keys(schema.shape));
         const values: Record<string, unknown> = { ...schema.parse(input) };
         const advanced = values.advanced as Record<string, unknown> | undefined;

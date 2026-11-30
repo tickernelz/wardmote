@@ -898,7 +898,7 @@ export function caseRoutes(db: Db, storage: StorageService) {
         });
       }
       if (existing && !body.baseRevisionId) {
-        throw conflict("Case document update requires baseRevisionId", {
+        throw conflict(`Case document update requires baseRevisionId: set it to ${existing.document.latestRevisionId} (the current latestRevisionId) and send the update again`, {
           code: "stale_base_revision",
           latestRevisionId: existing.document.latestRevisionId,
           latestRevisionNumber: existing.document.latestRevisionNumber,

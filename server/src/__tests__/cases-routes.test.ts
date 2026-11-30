@@ -884,6 +884,22 @@ describeEmbeddedPostgres("cases routes", () => {
     expect(revisions.body.revisions[0].issue).toMatchObject({ id: issue!.id });
   });
 
+  it("tells an update that omits baseRevisionId which revision to send", async () => {
+    await enableCases();
+    const company = await seedCompany("REV");
+    const http = request(app(boardActor));
+    const created = await http
+      .post(`/api/companies/${company.id}/cases`)
+      .send({ caseType: "blog_post", title: "Revision hint" })
+      .expect(201);
+    const first = await http.put(`/api/cases/${created.body.id}/documents/body`).send({ body: "# v1" }).expect(200);
+
+    const missing = await http.put(`/api/cases/${created.body.id}/documents/body`).send({ body: "# v2" }).expect(409);
+
+    expect(missing.body.error).toContain(first.body.revision.id);
+    expect(missing.body.details).toMatchObject({ code: "stale_base_revision", latestRevisionId: first.body.revision.id });
+  });
+
   it("locks, unlocks, deletes, and restores case documents through shared document controls", async () => {
     await enableCases();
     const company = await seedCompany("DOC");
