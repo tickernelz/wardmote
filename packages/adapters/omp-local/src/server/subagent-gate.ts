@@ -4,9 +4,9 @@ export const OMP_FABRIC_AGENT_DEPTH_PIN = String(Number.MAX_SAFE_INTEGER);
 const DELEGATION_ROUTE =
   "create a child issue with wardmoteCreateChildIssue (or a new issue with wardmoteCreateIssue, or the equivalent Wardmote API call), assign it to the agent that should do the work and carry on with your own part; Wardmote wakes you when it finishes";
 
-export const OMP_SUBAGENT_BLOCK_REASON = `Wardmote runs do not start OMP subagents: not the task tool, not Fabric agents (agents.run, agents.spawn, agents.create, workflow.agent, parallel, pipeline, council, rlm) and not mesh writes. To parallelize or delegate, ${DELEGATION_ROUTE}. Do not retry this call or look for another way to start a subagent.`;
+export const OMP_SUBAGENT_BLOCK_REASON = `Wardmote runs do not start OMP subagents: not the task tool, not Fabric agents (agents.run, agents.spawn, agents.create, workflow.agent, council, rlm) and not mesh writes. To parallelize or delegate, ${DELEGATION_ROUTE}. Do not retry this call or look for another way to start a subagent.`;
 
-export const OMP_SUBAGENT_PROMPT_LINE = `OMP subagents are off in Wardmote runs: do not use the task tool, Fabric agents (agents.*, workflow.agent, parallel, pipeline, council, rlm) or mesh writes. To parallelize or delegate, ${DELEGATION_ROUTE}.`;
+export const OMP_SUBAGENT_PROMPT_LINE = `OMP subagents are off in Wardmote runs: do not use the task tool, Fabric agents (agents.*, workflow.agent, council, rlm) or mesh writes. To parallelize or delegate, ${DELEGATION_ROUTE}.`;
 
 const OMP_SUBAGENT_TOOLS = ["task", "vibe_spawn", "vibe_send"];
 
@@ -38,13 +38,13 @@ const FABRIC_AGENT_METHODS = [
 
 const FABRIC_MEMBER_CALLS: Record<string, string[]> = {
   agents: FABRIC_AGENT_METHODS,
-  workflow: ["agent", "parallel", "pipeline"],
+  workflow: ["agent"],
   council: ["run"],
   rlm: ["query"],
   mesh: ["publish", "put", "delete"],
 };
 
-const FABRIC_BARE_CALLS = ["agent", "parallel", "pipeline"];
+const FABRIC_BARE_CALLS = ["agent"];
 
 export const SUBAGENT_GATE = String.raw`const SUBAGENT_REASON = ${JSON.stringify(OMP_SUBAGENT_BLOCK_REASON)};
 const SUBAGENT_TOOLS = new Set(${JSON.stringify(OMP_SUBAGENT_TOOLS)});

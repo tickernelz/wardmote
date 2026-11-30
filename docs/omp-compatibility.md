@@ -48,14 +48,24 @@ prompt says so, and the tool guard refuses the calls below with the same instruc
 | --- | --- | --- |
 | `task` tool | The overlay pins `task.maxRecursionDepth: 0`, so OMP never registers it; the guard also refuses it | `task` is listed without the overlay and missing with it on 19.3.0 (PC), 18.20.0 (lab0) and 18.18.6 (integron) |
 | `vibe_spawn`, `vibe_send` | Only registered by interactive `/vibe`, never over RPC; the guard refuses them anyway | `createVibeTools` is wired from `activateVibeTools` in `interactive-mode.ts` only (19.3.0) |
-| Fabric `agents.run`, `spawn`, `create`, `handoff`, `ask`, `tell`, `steer` and the other agent-risk members, `workflow.agent`, `parallel`, `pipeline`, `council.run`, `rlm.query`, `mesh.publish`, `put`, `delete` | The guard refuses a `fabric_exec` program that calls them (strings, comments and template text are ignored, so a local `agents` array or a comment body is fine). The run env also pins `OMP_FABRIC_DEPTH` to `Number.MAX_SAFE_INTEGER`, so `AgentManager.spawn` throws `Fabric agent depth limit reached` even when the program reaches `agents` some way the guard cannot read | Fabric 1.28.1 (PC) and 1.27.2 (lab0): depth unset or 2 reaches the next check, depth 3 and the pinned value are refused. Integron has no Fabric |
+| Fabric `agents.run`, `spawn`, `create`, `handoff`, `ask`, `tell`, `steer` and the other agent-risk members, `workflow.agent` (and the bare `agent`), `council.run`, `rlm.query`, `mesh.publish`, `put`, `delete` | The guard refuses a `fabric_exec` program that calls them (strings, comments and template text are ignored, so a local `agents` array or a comment body is fine). The run env also pins `OMP_FABRIC_DEPTH` to `Number.MAX_SAFE_INTEGER`, so `AgentManager.spawn` throws `Fabric agent depth limit reached` even when the program reaches `agents` some way the guard cannot read | Fabric 1.28.1 (PC) and 1.27.2 (lab0): depth unset or 2 reaches the next check, depth 3 and the pinned value are refused. Integron has no Fabric |
 
 Left open on purpose: `agents.list`, `wait`, `status`, `log` and the other read members,
 `workflow.phase`, `log`, `item`, `event`, `configure`, and `mesh.read`, `get`, `list`,
-`members`, `self` start nothing and only report. OMP has no `hub` or `delegate` model tool in
+`members`, `self` start nothing and only report; `workflow.parallel`, `workflow.pipeline` and
+the bare `parallel` and `pipeline` are plain promise pools inside the guest and never reach
+`AgentManager`, so a program that only fans out reads or MCP calls keeps working. OMP has no `hub` or `delegate` model tool in
 18.18.6, 18.20.2 or 19.3.0 (`hub` is a slash command). A shell command that starts another
-`omp` process is not blocked; that child inherits the pinned `OMP_FABRIC_DEPTH`, so its Fabric
-agents stay off.
+`omp` process is not blocked: the overlay reaches only the run's own process through `--config`,
+so that child keeps its `task` tool, and only its Fabric agents stay off through the inherited
+`OMP_FABRIC_DEPTH`. It stays open because the 49 `omp -p` and `--mode` calls from agent shells
+in 7 days were probes and smoke runs of Fabric.
+
+The guard is a policy aid, not a sandbox. Indirect access to `agents` (`agents['run']`, an alias,
+destructuring, `tools.call({ ref: 'agents.run' })`) passes the guard and is refused by the pin,
+with Fabric's own message. A durable Fabric resident host that was already running before the
+pin existed does not carry it ([INFERENCE], not reproduced; no durable agent ran in the last 7
+days): stop such hosts when deploying.
 
 Cost of the pin: every command an agent runs inherits `OMP_FABRIC_DEPTH`, and the OMP Fabric
 suite constructs `AgentManager` without clearing it. Run that suite as
