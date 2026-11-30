@@ -31,7 +31,7 @@ Checked on the host that runs Wardmote (`omp 19.3.0`), plus the packed
 
 | OMP change | Effect on Wardmote |
 | --- | --- |
-| 19.1.0 replaces `xd://` tool devices with tool commands run inside `bash` | A tool command still raises its own `tool_call` event under its own name, so the read-only gate sees it. The `write` carve-out for `xd://` paths is gone, and 19.3.0 rejects such a path anyway. |
+| 19.1.0 replaces `xd://` tool devices with tool commands run inside `bash` | A tool command still raises its own `tool_call` event under its own name, so the read-only gate sees it. The `write` carve-out for `xd://` paths stays because the 18.x hosts still dispatch tools through it; 19.3.0 rejects such a path as an unknown URI-like target, so it cannot be used to write a file there. |
 | 19.1.0 `ask` is one HTML-form `form` request over RPC | The adapter does not answer UI requests. `ask` is interactive-only and no recorded run in the last five days called it. |
 | 19.3.0 `bash` and eval `sh` no longer accept `cwd` | Agents start in the session directory and use `cd <path> && …`. Nothing in the adapter passes `cwd`. |
 | 19.3.0 stops importing other agents' configuration | Project discovery is limited to MCP servers, skills, commands and `.claude/CLAUDE.md`. Wardmote injects its own skills and instructions, so nothing changes for runs. |
@@ -40,11 +40,8 @@ Checked on the host that runs Wardmote (`omp 19.3.0`), plus the packed
 
 ## Other hosts
 
-Integron runs 18.18.6 and lab0 runs 18.20.2. Both are above the minimum, and the 19.x host
-changes above do not require anything of them. The read-only gate does change there: 18.x
-defaults `tools.xdev` to true, so tools that run under `xd://` (`recall`, `lsp`, MCP tools
-outside fabric mode) now count as `write` calls and are blocked in `read_only` runs, where the old
-carve-out let them through. They lose those read tools until the host moves to 19.x; nothing becomes
-more permissive. Over the last five days lab0 ran 408 sessions with no `read_only` run and 4
-`write xd://` calls (`retain`, `recall`), so the measured effect there is nil. Moving the hosts
+Integron runs 18.18.6 and lab0 runs 18.20.2. Both are above the minimum and nothing in this
+record requires a change on them. The read-only gate behaves there exactly as before: 18.x
+dispatches tools through `write xd://<tool>`, so that carve-out stays (a measured loss of read
+tools for `read_only` runs on those hosts would be the price of removing it). Moving the hosts
 to 19.x is a host upgrade, not a Wardmote change.

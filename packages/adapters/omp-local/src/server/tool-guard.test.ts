@@ -134,7 +134,6 @@ describe("OMP tool guard extension in a read_only run", () => {
   it.each([
     ["write", { path: "x.txt", content: "hello" }],
     ["write", { path: "[x.txt#ABCD]", content: "hello" }],
-    ["write", { path: "xd://resolve", content: "reason" }],
     ["edit", { path: "x.txt", input: "patch" }],
     ["apply_patch", { input: "*** Begin Patch" }],
     ["ast_edit", { ops: [{ pat: "a", out: "b" }], paths: ["src"] }],
@@ -171,6 +170,8 @@ describe("OMP tool guard extension in a read_only run", () => {
     ["eval", { language: "py", code: "1" }],
     ["web_search", { query: "x" }],
     ["browser", { action: "open" }],
+    ["write", { path: "xd://resolve", content: "reason" }],
+    ["write", { path: "xd://lsp", content: "{}" }],
     ["lsp", { action: "references", file: "a.ts", symbol: "a" }],
     ["lsp", { action: "diagnostics", file: "a.ts" }],
     ["lsp", { action: "rename", file: "a.ts", symbol: "a", new_name: "b", apply: false }],
