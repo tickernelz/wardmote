@@ -92,6 +92,22 @@ export interface OpenwaKeyValidation {
   role?: "admin" | "operator" | "viewer";
   engineType?: string;
   scoped?: boolean;
+  deniedPermissions?: string[];
+}
+
+export const OPENWA_REQUIRED_CAPABILITIES: readonly string[] = [
+  "messages:send",
+  "messages:read",
+  "chats:read",
+  "events:read",
+  "sessions:read",
+];
+
+export const OPENWA_DEGRADING_CAPABILITIES: readonly string[] = ["contacts:read", "groups:read"];
+
+export function openwaDeniedCapabilities(validation: OpenwaKeyValidation, among: readonly string[]): string[] {
+  const denied = Array.isArray(validation.deniedPermissions) ? validation.deniedPermissions : [];
+  return among.filter((capability) => denied.includes(capability));
 }
 
 export type OpenwaSessionStatus =

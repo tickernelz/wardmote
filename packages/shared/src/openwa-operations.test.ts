@@ -27,6 +27,19 @@ describe("OpenWA operation manifest", () => {
     expect(misfiled.map((operation) => operation.id)).toEqual([]);
   });
 
+  it("holds the 0.33.0 role changes: proxy reads need an unscoped admin key and the cookie exchange is never agent-callable", () => {
+    const proxy = OPENWA_OPERATIONS.find((operation) => operation.id === "SessionController_getProxy");
+    expect(proxy).toMatchObject({ category: "gateway_admin", requiredRole: "admin", requiresUnscopedKey: true });
+    const cookie = OPENWA_OPERATIONS.filter((operation) => operation.id.startsWith("BrowserSessionController_"));
+    expect(cookie.map((operation) => operation.id).sort()).toEqual([
+      "BrowserSessionController_createSession",
+      "BrowserSessionController_deleteSession",
+      "BrowserSessionController_getSession",
+    ]);
+    for (const operation of cookie.filter((entry) => entry.method !== "GET")) expect(operation.category).toBe("gateway_admin");
+    expect(cookie.find((operation) => operation.method === "GET")?.category).toBe("read");
+  });
+
   it("names the destination chat for every send, reply and forward", () => {
     const sends = OPENWA_OPERATIONS.filter((operation) => SEND_PATH.test(operation.path));
     expect(sends).toHaveLength(14);

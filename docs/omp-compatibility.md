@@ -20,6 +20,7 @@ Checked on the host that runs Wardmote (`omp 19.3.0`), plus the packed
   `omp config list`.
 - The subcommands the adapter shells out to still answer: `omp config get modelRoles --json`,
   `omp config list --json`, `omp models --json`, `omp usage --json`, `omp bench`.
+- RPC: `omp --mode rpc` answers `ready` with `protocolVersion` 1 and `supportedProtocolVersions` [1, 2]; the adapter negotiates 2 (`RPC_PROTOCOL_VERSION`). The commands the adapter sends (`abort`, `get_state`, `negotiate_protocol`, `prompt`, `steer`) are unchanged between 19.1.1 and 19.3.0; the only RPC addition is `clear_context`.
 - None of the 52 saved `omp_local` agent configurations uses a setting that 19.x removed or
   renamed (`tools.speculativeExecution.*`, `tools.xdev*`, `display.hideToolActivity`,
   `providers.fetch: native|trafilatura|lynx`). The five keys they do set
@@ -34,6 +35,7 @@ Checked on the host that runs Wardmote (`omp 19.3.0`), plus the packed
 | 19.1.0 `ask` is one HTML-form `form` request over RPC | The adapter does not answer UI requests. `ask` is interactive-only and no recorded run in the last five days called it. |
 | 19.3.0 `bash` and eval `sh` no longer accept `cwd` | Agents start in the session directory and use `cd <path> && …`. Nothing in the adapter passes `cwd`. |
 | 19.3.0 stops importing other agents' configuration | Project discovery is limited to MCP servers, skills, commands and `.claude/CLAUDE.md`. Wardmote injects its own skills and instructions, so nothing changes for runs. |
+| 19.2.1 `--no-tools` refuses `--extension`, `-e`, `--hook` and `--trusted-extension` ("--no-tools cannot be combined with --extension…") and loads no extensions, MCP, LSP or memory | Wardmote always passes its own MCP and tool-guard extensions, so a run of an agent with **Disable default tools** (`noTools`) does not start on 19.2.1 or newer. The toggle hint says so; limit tools with the tool allowlist (`tools`). The only saved agent with the toggle on is terminated. |
 | 19.3.0 adds `gitlab` as a built-in tool | The read-only profile allows its read operations and blocks the rest, like `github`. |
 
 ## Other hosts

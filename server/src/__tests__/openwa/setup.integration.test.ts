@@ -34,6 +34,8 @@ const OPERATOR_KEY = "operator-key-0123456789";
 const ADMIN_KEY = "admin-key-0123456789";
 const CHAT_SCOPED_KEY = "chat-scoped-key-0123456789";
 const VIEWER_KEY = "viewer-key-0123456789";
+const NO_SEND_KEY = "no-send-key-0123456789";
+const NO_GROUPS_KEY = "no-groups-key-0123456789";
 const OTHER_SESSION_KEY = "other-session-key-0123456789";
 const SESSION_ID = "3b1f7c2e-5a8d-4e61-9c47-0d2a6b8e5f13";
 const SECOND_SESSION_ID = "0f1e2d3c-4b5a-4968-8776-655443322110";
@@ -103,13 +105,14 @@ async function startFakeGateway(): Promise<FakeGateway> {
     }
     if (key === OTHER_SESSION_KEY)
       return json(res, 403, { message: "API key is not allowed for this session", error: "Forbidden", statusCode: 403, code: "FORBIDDEN" });
-    if (!minted && key !== OPERATOR_KEY && key !== ADMIN_KEY && key !== CHAT_SCOPED_KEY && key !== VIEWER_KEY)
+    if (!minted && ![OPERATOR_KEY, ADMIN_KEY, CHAT_SCOPED_KEY, VIEWER_KEY, NO_SEND_KEY, NO_GROUPS_KEY].includes(key))
       return json(res, 401, { message: "Invalid API key", error: "Unauthorized", statusCode: 401 });
     if (key === CHAT_SCOPED_KEY)
       return json(res, 403, { message: "API key is restricted to selected chats", error: "Forbidden", statusCode: 403 });
     if (url.pathname === "/api/auth/validate" && req.method === "POST") {
       const role = minted ? minted.role : key === ADMIN_KEY ? "admin" : key === VIEWER_KEY ? "viewer" : "operator";
-      return json(res, 200, { valid: true, role, engineType: "whatsapp-web.js", ...(minted ? { scoped: true } : {}) });
+      const deniedPermissions = key === NO_SEND_KEY ? ["messages:send"] : key === NO_GROUPS_KEY ? ["groups:read", "contacts:read"] : undefined;
+      return json(res, 200, { valid: true, role, engineType: "whatsapp-web.js", ...(minted ? { scoped: true } : {}), ...(deniedPermissions ? { deniedPermissions } : {}) });
     }
     if (url.pathname === "/api/sessions" && req.method === "GET") {
       if (state.sessionsStatus !== 200) return json(res, state.sessionsStatus, { message: "Too Many Requests", statusCode: state.sessionsStatus });
@@ -368,6 +371,18 @@ describeEmbeddedPostgres("OpenWA setup inspection and configure", () => {
     const viewer = await inspect(app, endpoint.id, { baseUrl: live().baseUrl, apiKey: VIEWER_KEY });
     expect(viewer.status).toBe(422);
     expect(viewer.body.details.code).toBe("openwa_key_role_insufficient");
+  });
+
+  it("refuses a key whose deniedPermissions block sending and warns when only lookups are blocked", async () => {
+    const { app, endpoint } = await setup();
+    const noSend = await inspect(app, endpoint.id, { baseUrl: live().baseUrl, apiKey: NO_SEND_KEY });
+    expect(noSend.status).toBe(422);
+    expect(noSend.body.details.code).toBe("openwa_key_capability_denied");
+    expect(noSend.body.error).toContain("messages:send");
+    const noGroups = await inspect(app, endpoint.id, { baseUrl: live().baseUrl, apiKey: NO_GROUPS_KEY });
+    expect(noGroups.status).toBe(200);
+    expect(noGroups.body.warnings.join(" ")).toContain("groups:read");
+    expect(noGroups.body.warnings.join(" ")).toContain("contacts:read");
   });
 
   it("returns 503 telling the user not to replace credentials when the gateway is down", async () => {

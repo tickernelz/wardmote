@@ -22,6 +22,7 @@ export const OPENWA_SELF_SESSION_OPERATIONS: ReadonlySet<string> = new Set([
 ]);
 export const OPENWA_SECRET_ISSUING_OPERATIONS: ReadonlySet<string> = new Set([
   "AuthController_create",
+  "BrowserSessionController_createSession",
   "IntegrationInstanceController_create",
   "IntegrationInstanceController_regenerate",
   "SessionController_requestPairingCode",

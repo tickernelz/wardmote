@@ -27,7 +27,7 @@ import { badRequest, conflict, notFound, unprocessable } from "../../errors.js";
 import { logger } from "../../middleware/logger.js";
 import { logActivity, publishActivity, type ActivityPublication } from "../activity-log.js";
 import { openwaThreadId, parseOpenwaThreadId } from "./adapter.js";
-import type { OpenwaGatewayClient } from "./gateway.js";
+import { OPENWA_REQUIRED_CAPABILITIES, openwaDeniedCapabilities, type OpenwaGatewayClient } from "./gateway.js";
 import { openwaChatKey } from "./outbound.js";
 import { loadOpenwaPolicySnapshot, openwaDigits, openwaGroupEnabled } from "./policy.js";
 import { openwaPhoneDigits, openwaSetupError } from "./setup.js";
@@ -1072,6 +1072,7 @@ export function openwaOwnerService(db: Db, deps: OpenwaOwnerServiceDeps) {
       gateway.client.getSession(),
     ]);
     const failure = [validation, session].find((result) => result.status === "rejected");
+    const blocked = validation.status === "fulfilled" ? openwaDeniedCapabilities(validation.value, OPENWA_REQUIRED_CAPABILITIES) : [];
     const restriction = session.status === "fulfilled" ? session.value.restriction : null;
     const digits = session.status === "fulfilled" ? openwaPhoneDigits(session.value.phone) : null;
     return {
@@ -1090,7 +1091,12 @@ export function openwaOwnerService(db: Db, deps: OpenwaOwnerServiceDeps) {
               }
             : null,
       },
-      gatewayError: failure?.status === "rejected" ? openwaSetupError(failure.reason, gateway.baseUrl).message : null,
+      gatewayError:
+        failure?.status === "rejected"
+          ? openwaSetupError(failure.reason, gateway.baseUrl).message
+          : blocked.length > 0
+            ? "The OpenWA API key blocks " + blocked.join(", ") + " through deniedPermissions. Replace it with an operator key without those blocked capabilities."
+            : null,
     };
   }
 

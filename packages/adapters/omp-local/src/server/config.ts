@@ -447,7 +447,7 @@ export async function getConfigSchema(): Promise<AdapterConfigSchema> {
         label: "Disable default tools",
         type: "toggle",
         default: false,
-        hint: "Pass --no-tools. Combine with a tool allowlist to enable only those tools.",
+        hint: "Pass --no-tools. OMP 19.2.1 and newer refuse it together with extensions, and Wardmote always loads its own, so a run with this on does not start there: limit tools with the tool allowlist instead.",
         group: "Capabilities",
       },
       { key: "advisor", label: "Enable advisor", type: "toggle", default: false, group: "Capabilities" },

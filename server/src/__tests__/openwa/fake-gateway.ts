@@ -6,7 +6,7 @@ import type { OpenwaStoredMessage } from "../../services/openwa/gateway.js";
 
 export const FAKE_OPENWA_KEY = "owa_k1_fake_operator_key_for_tests_only";
 export const FAKE_OPENWA_ADMIN_KEY = "owa_k1_fake_admin_key_for_tests_only";
-const UNAUTHENTICATED_PATH = /^\/api\/(health|ingress\/|infra\/health$|metrics$)/;
+const UNAUTHENTICATED_PATH = /^\/api\/(health|ingress\/|infra\/health$|metrics$|auth\/session$)/;
 const ENGINE_RUNNING_STATUSES = new Set(["initializing", "qr_ready", "authenticating", "ready"]);
 export const FAKE_OPENWA_NOT_STARTED = "Session is not started. Call POST /sessions/:sessionId/start first.";
 

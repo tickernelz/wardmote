@@ -324,7 +324,9 @@ Defects and oddities seen in the same window:
   206 to 209 operations, none removed or moved. Added
   `BrowserSessionController_createSession`, `_getSession` and `_deleteSession`
   (`/api/auth/session`, the dashboard's HttpOnly cookie session); the manifest
-  files `getSession` as `read` and the other two as `gateway_admin`. Request
+  files `getSession` as `read` and the other two as `gateway_admin`, and
+  `createSession` is secret-issuing and refused for agents. `SessionController_getProxy`
+  needs an unscoped admin key since 0.32.0 and is `gateway_admin`. Request
   changes: `Idempotency-Key` header text on the send operations,
   `includePluginSecrets` on `GET /api/infra/export-data`, `action` filter text on
   `AuditController_findAll`. API keys gain `deniedPermissions` (a capability
@@ -349,9 +351,19 @@ Defects and oddities seen in the same window:
   - lab0: 2 sessions `ready` again 78 s after the old container stopped (24 s of
     that is the stop and the cold copy), identical session list before and after,
     no error lines in the container log up to that point.
-- Not exercised: Baileys sessions, the new `Idempotency-Key` replay (the 9,235
-  sends recorded since 2026-10-03 include 0 in state `uncertain`, so Wardmote
-  does not send the key), `deniedPermissions`.
+- Wardmote `createOpenwaGatewayClient` against isolated 0.30.0 and 0.33.0 gateways without a
+  WhatsApp login, the same 15 calls on both: document version, admin and scoped operator key
+  validation, health, session list, create and delete, minted operator key create and revoke,
+  session read, stored messages, chat list and chat history on a session that is not started
+  (both 400), proxy read with the operator key (refused client-side) and with the admin key.
+  Identical on both versions; the only difference is `deniedPermissions: []` in the 0.33.0
+  validation answer.
+- `deniedPermissions`: setup and the health card refuse a key that blocks `messages:send`,
+  `messages:read`, `chats:read`, `events:read` or `sessions:read` (422
+  `openwa_key_capability_denied`) and warn for `contacts:read` and `groups:read`. Covered by
+  tests against a fake gateway only; no live key with a blocklist was created.
+- Not exercised: Baileys sessions and the new `Idempotency-Key` replay (the 9,235 sends
+  recorded since 2026-10-03 include 0 in state `uncertain`, so Wardmote does not send the key).
 
 ### Remaining journeys
 
