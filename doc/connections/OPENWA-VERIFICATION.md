@@ -317,6 +317,42 @@ Defects and oddities seen in the same window:
 - Not yet live on 0.30.0: a received `passkey_required` restriction (Baileys
   only) and a forwarded message seen by an agent wake.
 
+### Gateway 0.33.0 qualification (2026-11-30)
+
+- Document diff, OpenWA `0.30.0` to `0.33.0` (upstream `openapi.json` at the two
+  tags; the 0.30.0 file is byte-identical to the one this repository pinned):
+  206 to 209 operations, none removed or moved. Added
+  `BrowserSessionController_createSession`, `_getSession` and `_deleteSession`
+  (`/api/auth/session`, the dashboard's HttpOnly cookie session); the manifest
+  files `getSession` as `read` and the other two as `gateway_admin`. Request
+  changes: `Idempotency-Key` header text on the send operations,
+  `includePluginSecrets` on `GET /api/infra/export-data`, `action` filter text on
+  `AuditController_findAll`. API keys gain `deniedPermissions` (a capability
+  blocklist of 47 names). Responses gain 400, 413, 422, 501, 503 and 507 entries.
+- Behaviour notes that reach Wardmote: a 409 answered while WhatsApp Web reloads
+  its page carries `code` `ENGINE_PAGE_RELOADING` and `retryAfterSeconds`, now
+  kept on the `session_not_ready` tool error; a send to a number WhatsApp holds
+  under other digits is stored under the resolved number; the amd64 image moves
+  from Chrome 157 to 158, so a rollback crosses a browser major and deletes
+  whatsapp-web.js logins unless `sessions/` was backed up before the first start;
+  a whatsapp-web.js start that takes longer than `WWEBJS_AUTH_TIMEOUT_MS` (30 s
+  by default) now ends `failed` and `AUTO_START_SESSIONS` does not retry it;
+  `stop_grace_period` should be 90 s.
+- Compose changes applied on both gateways: `stop_grace_period: 90s` and
+  `WWEBJS_AUTH_TIMEOUT_MS: "120000"`.
+- Production upgrade, both gateways with whatsapp-web.js sessions logged in, cold
+  copy of `data`, `state`, `.env` and `compose.yml` taken with the gateway stopped and
+  file counts compared before the first start:
+  - Zhafron's PC (Kiri): 2 sessions `ready` 6 s and 14 s after the new container
+    started (about 27 s after the old one received the stop), no QR scan; image
+    `sha256:817b2ae9…`.
+  - lab0: 2 sessions `ready` again 78 s after the old container stopped (24 s of
+    that is the stop and the cold copy), identical session list before and after,
+    no error lines in the container log up to that point.
+- Not exercised: Baileys sessions, the new `Idempotency-Key` replay (the 9,235
+  sends recorded since 2026-10-03 include 0 in state `uncertain`, so Wardmote
+  does not send the key), `deniedPermissions`.
+
 ### Remaining journeys
 
 - AC15 (owner-number mode): not run; this endpoint uses `agent_number`.

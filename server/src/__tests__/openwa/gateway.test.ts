@@ -199,8 +199,8 @@ describe("OpenWA gateway client requests", () => {
   });
 
   it("reads the gateway version from the public OpenAPI document", async () => {
-    handler = (_req, res) => reply(res, 200, { openapi: "3.0.0", info: { title: "OpenWA API", version: "0.30.0" }, paths: {} });
-    expect(await client().openApiVersion()).toBe("0.30.0");
+    handler = (_req, res) => reply(res, 200, { openapi: "3.0.0", info: { title: "OpenWA API", version: "0.33.0" }, paths: {} });
+    expect(await client().openApiVersion()).toBe("0.33.0");
     expect(seen[0].url).toBe("/api/docs-json");
     expect(seen[0].headers["x-api-key"]).toBeUndefined();
   });
@@ -236,6 +236,18 @@ describe("OpenWA gateway client error mapping", () => {
     expect(error.code).toBe("retry_after");
     expect(error.pacing).toBe(true);
     expect(error.retryAfterSeconds).toBe(3600);
+  });
+
+  it("keeps the retry interval of a 409 answered while WhatsApp Web reloads its page", async () => {
+    handler = (_req, res) =>
+      reply(res, 409, { statusCode: 409, message: "Retry every few seconds: this can last a few minutes.", code: "ENGINE_PAGE_RELOADING", retryAfterSeconds: 4.2 });
+    const reloading = await caught(client().sendText({ chatId: "628111@c.us", text: "halo" }));
+    expect(reloading.code).toBe("conflict");
+    expect(reloading.retryAfterSeconds).toBe(5);
+    handler = (_req, res) => reply(res, 409, { statusCode: 409, message: "Session is not ready" });
+    const other = await caught(client().sendText({ chatId: "628111@c.us", text: "halo" }));
+    expect(other.code).toBe("conflict");
+    expect(other.retryAfterSeconds).toBeNull();
   });
 
   it("maps the throttler's 429 to rate_limited with Retry-After", async () => {

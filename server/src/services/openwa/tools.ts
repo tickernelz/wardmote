@@ -562,7 +562,14 @@ export function toolErrorFromGateway(error: unknown, quoting: boolean): unknown 
     case "gateway_unavailable":
       return new OpenwaToolError(503, "gateway_unavailable", "The OpenWA gateway is unreachable", { ...extra, retryAfterSeconds: error.retryAfterSeconds });
     case "conflict":
-      return new OpenwaToolError(409, "session_not_ready", "The WhatsApp session is not ready", extra);
+      return new OpenwaToolError(
+        409,
+        "session_not_ready",
+        error.retryAfterSeconds === null
+          ? "The WhatsApp session is not ready"
+          : "The WhatsApp session is not ready; retry after " + error.retryAfterSeconds + " seconds",
+        { ...extra, retryAfterSeconds: error.retryAfterSeconds },
+      );
     case "not_found":
       return quoting
         ? new OpenwaToolError(422, "quote_unresolvable", "The quoted message cannot be resolved in this chat", extra)

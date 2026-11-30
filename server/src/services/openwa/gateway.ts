@@ -307,6 +307,7 @@ const ERROR_BODY_LIMIT = 64 * 1024;
 const OPENAPI_DOCUMENT_LIMIT = 8 * 1024 * 1024;
 const ERROR_MESSAGE_LIMIT = 500;
 const PACING_CODE = "SEND_PACING_LIMITED";
+const PAGE_RELOADING_CODE = "ENGINE_PAGE_RELOADING";
 const CONNECT_ERROR_CODES = new Set([
   "ECONNREFUSED",
   "ENOTFOUND",
@@ -495,7 +496,11 @@ export function createOpenwaGatewayClient(options: OpenwaGatewayClientOptions): 
     if (status === 401) return fail("unauthorized", label, extra);
     if (status === 403) return fail("forbidden", label, extra);
     if (status === 404) return fail("not_found", label, extra);
-    if (status === 409) return fail("conflict", label, extra);
+    if (status === 409) {
+      const reloading = body?.code === PAGE_RELOADING_CODE;
+      const seconds = reloading && typeof body?.retryAfterSeconds === "number" ? Math.max(0, Math.ceil(body.retryAfterSeconds)) : reloading ? headerRetry : null;
+      return fail("conflict", label, { ...extra, retryAfterSeconds: seconds });
+    }
     if (status === 413) return fail("payload_too_large", label, extra);
     if (status === 502 || status === 503 || status === 504) {
       return fail("gateway_unavailable", label, { ...extra, retryAfterSeconds: headerRetry });
