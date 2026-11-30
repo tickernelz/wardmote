@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+export const COMPANY_SKILL_TAGLINE_MAX_LENGTH = 120;
+
 export const companySkillSourceTypeSchema = z.enum(["local_path", "github", "url", "catalog", "skills_sh"]);
 export const companySkillTrustLevelSchema = z.enum(["markdown_only", "assets", "scripts_executables"]);
 export const companySkillCompatibilitySchema = z.enum(["compatible", "unknown", "invalid"]);
@@ -219,7 +221,7 @@ export const companySkillUpdateSchema = z.object({
   description: z.string().nullable().optional(),
   iconUrl: z.string().nullable().optional(),
   color: z.string().nullable().optional(),
-  tagline: z.string().max(120).nullable().optional(),
+  tagline: z.string().max(COMPANY_SKILL_TAGLINE_MAX_LENGTH).nullable().optional(),
   authorName: z.string().nullable().optional(),
   homepageUrl: z.string().nullable().optional(),
   categories: z.array(z.string().min(1)).optional(),
@@ -370,7 +372,7 @@ export const companySkillCreateSchema = z.object({
   markdown: z.string().nullable().optional(),
   iconUrl: z.string().nullable().optional(),
   color: z.string().nullable().optional(),
-  tagline: z.string().max(120).nullable().optional(),
+  tagline: z.string().max(COMPANY_SKILL_TAGLINE_MAX_LENGTH).nullable().optional(),
   authorName: z.string().nullable().optional(),
   homepageUrl: z.string().nullable().optional(),
   categories: z.array(z.string().min(1)).optional(),

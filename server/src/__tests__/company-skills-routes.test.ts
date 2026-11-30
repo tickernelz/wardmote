@@ -1832,6 +1832,21 @@ describe("company skill mutation permissions", () => {
     expect(mockCompanySkillService.renameSkill).not.toHaveBeenCalled();
   });
 
+  it("answers an over-long tagline with the rejected field in the 400 details", async () => {
+    const app = await createApp({ type: "board", source: "local_implicit", userId: "user-1" });
+
+    const res = await request(app)
+      .post("/api/companies/company-1/skills")
+      .send({ name: "Odoo Diagnose", tagline: "x".repeat(121) });
+
+    expect(res.status).toBe(400);
+    expect(res.body.error).toBe("Validation error");
+    expect(res.body.details).toEqual([
+      expect.objectContaining({ path: ["tagline"], code: "too_big", origin: "string", maximum: 120 }),
+    ]);
+    expect(mockCompanySkillService.createLocalSkill).not.toHaveBeenCalled();
+  });
+
   it("rejects a rename request with a multiline name", async () => {
     const app = await createApp({ type: "board", source: "local_implicit", userId: "user-1" });
 

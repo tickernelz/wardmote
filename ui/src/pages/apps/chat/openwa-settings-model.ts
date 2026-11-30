@@ -9,7 +9,7 @@ import {
   type OpenwaEndpointPolicyInput,
   type OpenwaTriggerOverrides,
 } from "@tickernelz/wardmote-shared";
-import { ApiError } from "@/api/client";
+import { apiValidationIssues } from "@/lib/api-validation";
 
 export type FieldErrors = Record<string, string>;
 
@@ -102,32 +102,8 @@ export function openwaChatSettingsErrors(settings: OpenwaChatSettingsInput): Fie
 }
 
 export function apiFieldErrors(error: unknown, stripPrefix?: string): FieldErrors {
-  if (error instanceof ApiError && error.body && typeof error.body === "object") {
-    const details = (error.body as { details?: unknown }).details;
-    const issues = Array.isArray(details)
-      ? details
-      : details && typeof details === "object" && Array.isArray((details as { issues?: unknown }).issues)
-        ? (details as { issues: unknown[] }).issues
-        : null;
-    if (issues) {
-      const valid = issues.flatMap((issue) => {
-        if (!issue || typeof issue !== "object") return [];
-        const { path, message, code, origin, minimum, maximum } = issue as Record<string, unknown>;
-        if (typeof message !== "string") return [];
-        return [
-          {
-            path: Array.isArray(path) ? (path as PropertyKey[]) : [],
-            message,
-            ...(typeof code === "string" ? { code } : {}),
-            ...(typeof origin === "string" ? { origin } : {}),
-            ...(typeof minimum === "number" ? { minimum } : {}),
-            ...(typeof maximum === "number" ? { maximum } : {}),
-          },
-        ];
-      });
-      if (valid.length) return issueErrors(valid, stripPrefix);
-    }
-  }
+  const issues = apiValidationIssues(error);
+  if (issues) return issueErrors(issues, stripPrefix);
   return { form: error instanceof Error && error.message ? error.message : "Couldn't save. Try again." };
 }
 

@@ -1,8 +1,10 @@
-import type {
-  CompanySkillCreateRequest,
-  CompanySkillDetail,
-  CompanySkillSharingScope,
+import {
+  COMPANY_SKILL_TAGLINE_MAX_LENGTH,
+  type CompanySkillCreateRequest,
+  type CompanySkillDetail,
+  type CompanySkillSharingScope,
 } from "@tickernelz/wardmote-shared";
+import { apiValidationMessage } from "./api-validation";
 
 export const SKILL_CREATE_ACCENTS = [
   "#6366f1", "#0ea5e9", "#10b981", "#f59e0b", "#ef4444",
@@ -32,6 +34,29 @@ export function normalizeSkillDraftSlug(value: string) {
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "")
     .slice(0, 80);
+}
+
+export function clampSkillTagline(value: string) {
+  const clamped = value.replace(/[\r\n]+/g, " ").slice(0, COMPANY_SKILL_TAGLINE_MAX_LENGTH);
+  const last = clamped.charCodeAt(clamped.length - 1);
+  return last >= 0xd800 && last <= 0xdbff ? clamped.slice(0, -1) : clamped;
+}
+
+export const SKILL_CREATE_FIELD_LABELS: Record<string, string> = {
+  name: "Name",
+  slug: "Slug",
+  tagline: "Tagline",
+  description: "Description",
+  markdown: "Starter content",
+  categories: "Categories",
+  color: "Color",
+  folderId: "Folder",
+  sharingScope: "Sharing",
+};
+
+export function skillCreateErrorMessage(error: unknown) {
+  return apiValidationMessage(error, SKILL_CREATE_FIELD_LABELS)
+    ?? (error instanceof Error && error.message ? error.message : "Failed to create skill.");
 }
 
 export function splitCategoryDraft(value: string) {
@@ -104,7 +129,7 @@ export function buildForkSkillDraft(skill: CompanySkillDetail): SkillCreateDraft
   return {
     name,
     slug,
-    tagline: skill.tagline ?? "",
+    tagline: clampSkillTagline(skill.tagline ?? ""),
     description: skill.description ?? "",
     color: skill.color ?? skillAccentColor(skill.key, null),
     categories: skill.categories,
@@ -118,17 +143,18 @@ export function buildForkSkillDraft(skill: CompanySkillDetail): SkillCreateDraft
 
 export function skillCreateDraftToPayload(draft: SkillCreateDraft): CompanySkillCreateRequest {
   const effectiveSlug = draft.slug.trim() || normalizeSkillDraftSlug(draft.name);
+  const tagline = clampSkillTagline(draft.tagline).trim();
   const effectiveMarkdown = draft.markdown.trim().length > 0
     ? draft.markdown
-    : defaultSkillMarkdown(draft.name, draft.tagline);
+    : defaultSkillMarkdown(draft.name, tagline);
 
   return {
     name: draft.name.trim(),
     slug: effectiveSlug || null,
-    description: draft.description.trim() || draft.tagline.trim() || null,
+    description: draft.description.trim() || tagline || null,
     markdown: effectiveMarkdown,
     color: draft.color,
-    tagline: draft.tagline.trim() || null,
+    tagline: tagline || null,
     categories: draft.categories,
     sharingScope: draft.sharingScope,
     forkedFromSkillId: draft.forkedFromSkillId,

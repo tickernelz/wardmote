@@ -68,9 +68,12 @@ import {
   SKILL_CREATE_ACCENTS,
   skillAccentColor,
   skillCreateDraftToPayload,
+  skillCreateErrorMessage,
   splitCategoryDraft,
   type SkillCreateDraft,
 } from "@/lib/skill-create";
+import { apiValidationIssues } from "@/lib/api-validation";
+import { SkillTaglineField } from "@/components/skill-studio/SkillTaglineField";
 import { getRecentStudioSkillIds, trackRecentStudioSkill } from "@/lib/recent-skills";
 import { AgentsUsingSkillBadge } from "@/components/skill-studio/AgentsUsingSkillDialog";
 import { ForkSkillDialog } from "@/components/skill-studio/ForkSkillDialog";
@@ -464,6 +467,7 @@ function StudioNewSkillPanel({
   }, [initialDraft]);
 
   function patchDraft(patch: Partial<SkillCreateDraft>) {
+    if (createSkill.isError) createSkill.reset();
     setDraft((current) => ({ ...current, ...patch }));
   }
 
@@ -485,10 +489,13 @@ function StudioNewSkillPanel({
       toast?.pushToast({
         tone: "error",
         title: "Skill creation failed",
-        body: error instanceof Error ? error.message : "Failed to create skill.",
+        body: skillCreateErrorMessage(error),
       });
     },
   });
+  const createErrorMessage = createSkill.isError ? skillCreateErrorMessage(createSkill.error) : null;
+  const taglineRejected = createSkill.isError
+    && (apiValidationIssues(createSkill.error)?.some((issue) => issue.path[0] === "tagline") ?? false);
 
   if (forkFromSkillId && forkLoading) {
     return <StudioMessage message="Loading fork source..." />;
@@ -580,21 +587,19 @@ function StudioNewSkillPanel({
         </div>
         <div className="space-y-1.5">
           <Label htmlFor="skill-tagline">Tagline</Label>
-          <Textarea
+          <SkillTaglineField
             id="skill-tagline"
             value={draft.tagline}
-            onChange={(event) => {
-              const nextTagline = event.target.value;
+            invalid={taglineRejected}
+            onChange={(nextTagline) => {
               patchDraft({
                 tagline: nextTagline,
-                description: draft.description ? draft.description : nextTagline,
                 markdown: draft.markdown === defaultSkillMarkdown(draft.name, draft.tagline)
                   ? defaultSkillMarkdown(draft.name, nextTagline)
                   : draft.markdown,
               });
             }}
             placeholder="Review repository changes for correctness, tests, and maintainability."
-            className="min-h-20"
           />
         </div>
       </section>
@@ -687,6 +692,12 @@ function StudioNewSkillPanel({
           className="mt-3 min-h-(--sz-22rem) resize-y font-mono text-xs"
         />
       </details>
+
+      {createErrorMessage ? (
+        <div role="alert" className="rounded-md border border-bad/40 bg-bad/10 px-3 py-2 text-sm text-bad">
+          {createErrorMessage}
+        </div>
+      ) : null}
 
       <div className="flex items-center justify-end gap-2 border-t border-line pt-4">
         <Button variant="ghost" onClick={() => navigate("/skills/studio")} disabled={createSkill.isPending}>
