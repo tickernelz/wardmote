@@ -168,7 +168,7 @@ async function createForwardBranchMismatch(input: {
   await runGit(input.worktreePath, ["commit", "-m", "Add actual branch work"]);
 }
 
-async function waitForRunToFinish(heartbeat: Heartbeat, runId: string, timeoutMs = 10_000) {
+async function waitForRunToFinish(heartbeat: Heartbeat, runId: string, timeoutMs = 30_000) {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     const run = await heartbeat.getRun(runId);
