@@ -2992,6 +2992,7 @@ export * from "./validators/voice-sessions.js";
 
 export * from "./agent-appearance.js";
 export * from "./agent-todo.js";
+export * from "./issue-live-progress.js";
 export * from "./ai-connections.js";
 export * from "./ai-connection-usage.js";
 export * from "./subscriptions.js";

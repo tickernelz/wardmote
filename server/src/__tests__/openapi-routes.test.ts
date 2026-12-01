@@ -17,6 +17,7 @@ const apiPrefixes: Record<string, string> = {
   "smoke-lab.ts": "/api",
   "access.ts": "/api",
   "activity.ts": "/api",
+  "issue-live-progress.ts": "/api",
   "adapters.ts": "/api",
   "agents.ts": "/api",
   "agent-commentary.ts": "/api",

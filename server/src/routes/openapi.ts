@@ -12,7 +12,7 @@ import {
   onboardingOmpLoginRequestSchema,
   onboardingRemoteOmpRequestSchema,
 } from "@tickernelz/wardmote-shared";
-import { agentTodoSnapshotSchema } from "@tickernelz/wardmote-shared";
+import { agentTodoSnapshotSchema, issueLiveProgressSchema } from "@tickernelz/wardmote-shared";
 import { slackRegistrationSchema, slackSetupActionSchema, slackInstallAuthorizationSchema, slackRegistrationStateSchema, slackAppConfigurationSchema, slackAvatarStateSchema, slackAccountStateSchema } from "@tickernelz/wardmote-shared";
 import { experimentalApiMetadata } from "./experimental-api-metadata.js";
 import { attachmentRetentionPreviewSchema } from "./instance-attachment-retention.js";
@@ -8737,6 +8737,20 @@ registry.registerPath({
   summary: "List live runs for an issue",
   request: { params: z.object({ issueId: z.string() }) },
   responses: { 200: r.ok(), 401: r.unauthorized },
+});
+
+registry.registerPath({
+  method: "get",
+  path: "/api/issues/{issueId}/live-progress",
+  tags: ["runs"],
+  summary: "Get a compact live progress snapshot for an issue",
+  request: { params: z.object({ issueId: z.string() }) },
+  responses: {
+    200: r.ok(issueLiveProgressSchema),
+    401: r.unauthorized,
+    403: r.forbidden,
+    404: r.notFound,
+  },
 });
 
 registry.registerPath({

@@ -22025,6 +22025,38 @@
     ]
   },
   {
+    "name": "wardmoteGetIssueLiveProgress",
+    "operationId": "GET /api/issues/{issueId}/live-progress",
+    "method": "GET",
+    "path": "/issues/{issueId}/live-progress",
+    "description": "Check what the agent on another task is doing right now: active run and idle time, live todo, last tool names (no tool content), last comment age. Call it before judging, reporting stuck, or commenting on another task's progress; a missing comment is not proof of no progress.",
+    "toolset": "extended",
+    "authority": "agent",
+    "authoritySource": "default",
+    "tags": [
+      "runs"
+    ],
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true
+    },
+    "guards": [],
+    "permissions": [],
+    "boardGuard": null,
+    "authorityCapability": null,
+    "parameters": [
+      {
+        "name": "issueId",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "string"
+        }
+      }
+    ]
+  },
+  {
     "name": "wardmoteGetIssueModelOverride",
     "operationId": "GET /api/issues/{id}/model-override",
     "method": "GET",

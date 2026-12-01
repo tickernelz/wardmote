@@ -27,6 +27,17 @@ export interface RunLogReadResult {
   nextOffset?: number;
 }
 
+export interface RunLogTailOptions {
+  limitBytes: number;
+  signal?: AbortSignal;
+}
+
+export interface RunLogTailResult {
+  content: string;
+  startOffset: number;
+  totalBytes: number;
+}
+
 export interface RunLogFinalizeSummary {
   // Null means a stalled write prevented a verified final snapshot. Callers
   // can still settle the run without recording a false byte count or hash.
@@ -43,6 +54,7 @@ export interface RunLogStore {
   ): Promise<number>;
   finalize(handle: RunLogHandle): Promise<RunLogFinalizeSummary>;
   read(handle: RunLogHandle, opts?: RunLogReadOptions): Promise<RunLogReadResult>;
+  readTail(handle: RunLogHandle, opts: RunLogTailOptions): Promise<RunLogTailResult>;
   // Optional so existing fakes/fixtures keep compiling: uploads every dirty
   // in-flight mirror immediately (graceful-shutdown path). No-op when the
   // in-flight mirror is not enabled.
@@ -330,6 +342,77 @@ export function createDurableRunLogStore(options: DurableRunLogStoreOptions): Ru
     return { content, nextOffset };
   }
 
+  function sliceFromLineStart(
+    buffer: Buffer,
+    readFrom: number,
+    windowStart: number,
+    totalBytes: number,
+  ): RunLogTailResult {
+    if (windowStart === 0) return { content: buffer.toString("utf8"), startOffset: 0, totalBytes };
+    const newline = buffer[0] === 0x0a ? 0 : buffer.indexOf(0x0a, 1);
+    const startIndex = newline < 0 ? buffer.length : newline + 1;
+    return {
+      content: buffer.subarray(startIndex).toString("utf8"),
+      startOffset: readFrom + startIndex,
+      totalBytes,
+    };
+  }
+
+  async function readLocalTail(
+    filePath: string,
+    limitBytes: number,
+    signal?: AbortSignal,
+  ): Promise<RunLogTailResult | null> {
+    signal?.throwIfAborted();
+    let handle: Awaited<ReturnType<typeof fs.open>>;
+    try {
+      handle = await fs.open(filePath, "r");
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException | null)?.code === "ENOENT") return null;
+      throw err;
+    }
+    try {
+      const { size } = await handle.stat();
+      const windowStart = Math.max(0, size - limitBytes);
+      const readFrom = windowStart > 0 ? windowStart - 1 : 0;
+      const buffer = Buffer.allocUnsafe(size - readFrom);
+      let filled = 0;
+      while (filled < buffer.length) {
+        signal?.throwIfAborted();
+        const { bytesRead } = await handle.read(buffer, filled, buffer.length - filled, readFrom + filled);
+        if (bytesRead === 0) break;
+        filled += bytesRead;
+      }
+      return sliceFromLineStart(buffer.subarray(0, filled), readFrom, windowStart, size);
+    } finally {
+      await handle.close();
+    }
+  }
+
+  async function readS3Tail(
+    logRef: string,
+    limitBytes: number,
+    signal?: AbortSignal,
+  ): Promise<RunLogTailResult> {
+    signal?.throwIfAborted();
+    if (!s3) throw notFound("Run log not found");
+    const key = s3Key(logRef);
+    const head = await s3.provider.headObject({ objectKey: key, signal });
+    if (!head.exists) throw notFound("Run log not found");
+    const totalBytes = head.contentLength ?? 0;
+    if (totalBytes === 0) return { content: "", startOffset: 0, totalBytes };
+    const windowStart = Math.max(0, totalBytes - limitBytes);
+    const readFrom = windowStart > 0 ? windowStart - 1 : 0;
+    const result = await s3.provider.getObject({ objectKey: key, range: { start: readFrom, end: totalBytes - 1 }, signal });
+    if (signal) addAbortSignal(signal, result.stream);
+    const chunks: Buffer[] = [];
+    for await (const chunk of result.stream) {
+      chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+    }
+    signal?.throwIfAborted();
+    return sliceFromLineStart(Buffer.concat(chunks), readFrom, windowStart, totalBytes);
+  }
+
   async function sha256File(filePath: string): Promise<string> {
     return new Promise<string>((resolve, reject) => {
       const hash = createHash("sha256");
@@ -481,6 +564,16 @@ export function createDurableRunLogStore(options: DurableRunLogStoreOptions): Ru
       if (local) return local;
       // Local file gone (pod rolled) -> serve from the S3 mirror if configured.
       return readS3Range(handle.logRef, offset, limitBytes, opts?.signal);
+    },
+
+    async readTail(handle, opts) {
+      opts.signal?.throwIfAborted();
+      if (handle.store !== "local_file") throw notFound("Run log not found");
+      const absPath = resolveWithin(basePath, handle.logRef);
+      const limitBytes = Math.max(1, Math.trunc(opts.limitBytes));
+      const local = await readLocalTail(absPath, limitBytes, opts.signal);
+      if (local) return local;
+      return readS3Tail(handle.logRef, limitBytes, opts.signal);
     },
 
     async flushInflightMirrors() {

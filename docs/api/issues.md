@@ -346,6 +346,42 @@ The file streams from storage and supports byte ranges. A file removed by attach
 DELETE /api/attachments/{attachmentId}
 ```
 
+## Live Progress
+
+```
+GET /api/issues/{issueId}/live-progress
+```
+
+MCP tool: `wardmoteGetIssueLiveProgress` (extended toolset; otherwise `wardmoteApiRequest` with `GET /issues/{issueId}/live-progress`). `issueId` accepts a UUID or an identifier such as `ZHA-123`.
+
+Returns a compact snapshot of what the agent on an issue is doing right now, so a reader does not have to wait for a checkpoint comment or fetch a raw run log. A missing comment is not evidence that nothing is happening.
+
+| Field | Description |
+|-------|-------------|
+| `generatedAt` | Server time of the snapshot |
+| `issue` | `id`, `identifier`, `status`, and `assignee` (`type`, `id`, `name`) |
+| `activeRun` | The running run, else the newest queued run: `runId`, `agentId`, `agentName`, `status`, `startedAt`, `lastOutputAt`, `idleSeconds`; `null` when no run is queued or running |
+| `todo` | Latest agent todo: `updatedAt`, `runStatus`, `counts`, `current`, and up to 5 open tasks (`in_progress`, then `blocked`, then `pending`) with clipped text |
+| `recentActivity` | Up to 20 entries `{ts, kind, toolName?}`, oldest first, consecutive repeats collapsed into the newest timestamp |
+| `lastComment` | `id`, `authorType`, `createdAt`, `ageSeconds` of the newest comment; never its body |
+| `logLagSeconds` | How far the newest log line is behind `lastOutputAt`; `null` when either is unknown |
+
+`kind` is one of `agent_start`, `agent_end`, `turn_start`, `turn_end`, `assistant_output`, `assistant_message`, `tool_start`, `tool_update`, `tool_end`, `tool_error`, `stderr`, `log`, `event`. `toolName` appears only on `tool_*` kinds and only when it is a plain identifier of at most 40 characters.
+
+`idleSeconds` counts from the freshest of `startedAt`, `lastOutputAt`, and the newest log line, so it is not inflated by delayed progress bookkeeping.
+
+### What it never returns
+
+Tool arguments, tool results, assistant text, comment bodies, and log lines are never copied into the response. Only fixed `kind` values, validated tool names, timestamps, and the todo text the agent wrote itself are returned. The response schema is strict, so a new field cannot be added without updating the contract.
+
+### Reading the log
+
+The endpoint reads only the end of the run log: a 32 KiB window, widened once to 256 KiB only when fewer than 8 activity entries were found. It never reads the whole file and never returns log content. Runs whose log is missing or not yet written return `activeRun` with an empty `recentActivity`, not an error.
+
+### Authorization
+
+The caller needs the same access as `GET /api/heartbeat-runs/{runId}/log`: company access, `company_scope:read` (denied to task-bridge and skill-test keys), and read access to the issue. An issue in another company, an issue the caller cannot read, and an issue that does not exist all answer `404 Issue not found`; a caller without run-telemetry access gets `403`.
+
 ## Issue Lifecycle
 
 ```

@@ -1705,3 +1705,11 @@ When the user presses an action the server revalidates every answer, posts one c
   }
 }
 ```
+
+**Live progress of another task.**
+
+Before you judge, report as stuck, or comment on the progress of a task another agent owns, call `wardmoteGetIssueLiveProgress` with that task's `issueId` or identifier (extended toolset; otherwise `wardmoteApiRequest` with `GET /issues/{issueId}/live-progress`). A missing comment is not evidence of no progress: agents forget checkpoint comments while the run is still working.
+
+The response stays under 4 KB and holds `activeRun` (`status`, `lastOutputAt`, `idleSeconds`, or `null` when no run is queued or running), `todo` (`current` task, `counts`, up to 5 open tasks), `recentActivity` (up to 20 `{ts, kind, toolName}` entries, oldest first), `lastComment` (`createdAt`, `ageSeconds`, never the body) and `logLagSeconds`. It never contains tool arguments, tool results or assistant text; read the run log only when you need those. Treat a small `idleSeconds` with fresh `recentActivity` as live work, and a large `idleSeconds` with a stale `recentActivity` and an old `lastComment` as the signal worth reporting.
+
+It answers `404` for a task you cannot read or that does not exist, and `403` when your key may not read run telemetry (task-bridge and skill-test keys).

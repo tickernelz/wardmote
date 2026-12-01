@@ -120,6 +120,12 @@ export const TOOL_OVERRIDES: Record<string, ToolOverride> = {
   "GET /api/companies/{companyId}/heartbeat-runs": { queryDefaults: { limit: 50, summary: true } },
   "GET /api/companies/{companyId}/activity": { queryDefaults: { limit: 50 } },
   "GET /api/companies/{companyId}/live-runs": { queryDefaults: { limit: 50 } },
+  "GET /api/issues/{issueId}/live-progress": {
+    name: "wardmoteGetIssueLiveProgress",
+    description:
+      "Check what the agent on another task is doing right now: active run and idle time, live todo, last tool names (no tool content), last comment age. Call it before judging, reporting stuck, or commenting on another task's progress; a missing comment is not proof of no progress.",
+    toolset: "extended",
+  },
   "GET /api/routines/{id}/runs": { queryDefaults: { limit: 50 } },
   "GET /api/agents/me/inbox/mine": {
     name: "wardmoteInbox",

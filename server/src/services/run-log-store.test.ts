@@ -547,3 +547,93 @@ describe("in-flight mirror", () => {
     }
   });
 });
+
+describe("createDurableRunLogStore readTail", () => {
+  async function appendLines(store: ReturnType<typeof createDurableRunLogStore>, handle: Awaited<ReturnType<ReturnType<typeof createDurableRunLogStore>["begin"]>>, count: number, chunk = "x".repeat(50)) {
+    for (let index = 0; index < count; index += 1) {
+      await store.append(handle, { stream: "stdout", chunk, ts: `t${String(index).padStart(4, "0")}` });
+    }
+  }
+
+  it("returns only complete trailing lines plus the full file size", async () => {
+    const store = createDurableRunLogStore({ basePath: baseDir });
+    const handle = await store.begin(begin);
+    await appendLines(store, handle, 200);
+    const whole = await store.read(handle, { limitBytes: 1_000_000 });
+    const tail = await store.readTail(handle, { limitBytes: 2000 });
+
+    expect(tail.totalBytes).toBe(Buffer.byteLength(whole.content, "utf8"));
+    expect(tail.startOffset).toBeGreaterThan(0);
+    expect(Buffer.byteLength(tail.content, "utf8")).toBeLessThanOrEqual(2000);
+    const lines = tail.content.split("\n").filter(Boolean);
+    expect(lines.length).toBeGreaterThan(1);
+    for (const line of lines) expect(JSON.parse(line).stream).toBe("stdout");
+    expect(JSON.parse(lines.at(-1)!).ts).toBe("t0199");
+    expect(whole.content.endsWith(tail.content)).toBe(true);
+  });
+
+  it("starts at offset zero and returns everything when the window covers the file", async () => {
+    const store = createDurableRunLogStore({ basePath: baseDir });
+    const handle = await store.begin(begin);
+    await appendLines(store, handle, 3);
+    const whole = await store.read(handle);
+    const tail = await store.readTail(handle, { limitBytes: 1_000_000 });
+    expect(tail).toEqual({ content: whole.content, startOffset: 0, totalBytes: Buffer.byteLength(whole.content, "utf8") });
+  });
+
+  it("keeps a first line that the window begins on exactly", async () => {
+    const store = createDurableRunLogStore({ basePath: baseDir });
+    const handle = await store.begin(begin);
+    await appendLines(store, handle, 10);
+    const whole = await store.read(handle);
+    const lineBytes = Buffer.byteLength(whole.content, "utf8") / 10;
+    const tail = await store.readTail(handle, { limitBytes: lineBytes * 3 });
+    expect(tail.content.split("\n").filter(Boolean).map((line) => JSON.parse(line).ts)).toEqual(["t0007", "t0008", "t0009"]);
+    expect(tail.startOffset).toBe(lineBytes * 7);
+  });
+
+  it("returns no content when the window holds no line start", async () => {
+    const store = createDurableRunLogStore({ basePath: baseDir });
+    const handle = await store.begin(begin);
+    await appendLines(store, handle, 1, "y".repeat(50_000));
+    const tail = await store.readTail(handle, { limitBytes: 1000 });
+    expect(tail.content).toBe("");
+    expect(tail.startOffset).toBe(tail.totalBytes);
+    expect(tail.totalBytes).toBeGreaterThan(50_000);
+  });
+
+  it("never splits a multi-byte character at the window start", async () => {
+    const store = createDurableRunLogStore({ basePath: baseDir });
+    const handle = await store.begin(begin);
+    await appendLines(store, handle, 60, "\u20ac\u00e9".repeat(20));
+    for (const limitBytes of [301, 302, 303, 500, 777]) {
+      const tail = await store.readTail(handle, { limitBytes });
+      expect(tail.content).not.toContain("\uFFFD");
+      for (const line of tail.content.split("\n").filter(Boolean)) expect(JSON.parse(line).chunk).toBe("\u20ac\u00e9".repeat(20));
+    }
+  });
+
+  it("reads an empty log", async () => {
+    const store = createDurableRunLogStore({ basePath: baseDir });
+    const handle = await store.begin(begin);
+    expect(await store.readTail(handle, { limitBytes: 1000 })).toEqual({ content: "", startOffset: 0, totalBytes: 0 });
+  });
+
+  it("serves the same tail from the object mirror once the local file is gone", async () => {
+    const { provider } = createMemoryProvider();
+    const store = createDurableRunLogStore({ basePath: baseDir, s3: { provider } });
+    const handle = await store.begin(begin);
+    await appendLines(store, handle, 120);
+    await store.finalize(handle);
+    const local = await store.readTail(handle, { limitBytes: 1500 });
+    await fs.rm(baseDir, { recursive: true, force: true });
+    const mirrored = await store.readTail(handle, { limitBytes: 1500 });
+    expect(mirrored).toEqual(local);
+    expect(mirrored.startOffset).toBeGreaterThan(0);
+  });
+
+  it("reports not found when neither the local file nor a mirror holds the log", async () => {
+    const store = createDurableRunLogStore({ basePath: baseDir });
+    await expect(store.readTail({ store: "local_file", logRef: "co1/ag1/missing.ndjson" }, { limitBytes: 1000 })).rejects.toMatchObject({ status: 404 });
+  });
+});
