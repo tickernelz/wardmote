@@ -906,7 +906,10 @@ the rest).
   `scheduled_retry`, so open task pages learn about it at once instead of at the
   next poll. The status event of the failed run carries `autoRetryExpected`: true
   when the failure is `transient_upstream` and the retry budget is not spent. The
-  UI shows no "run failed" toast for such a run.
+  UI shows no "run failed" toast for such a run. The scheduler can still refuse
+  the retry (the model fallback chain is spent, or the chat completion outbox owns
+  the reply's retry). It then publishes the same status event again with
+  `autoRetryExpected`: false, and the UI shows the toast on that event.
 - Task chat: while a retry made by Wardmote is scheduled, queued or running, the
   failed run is a single neutral line ("Retrying automatically.") with no Try
   again button, and after the retry succeeded the line says so. When the retries
