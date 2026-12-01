@@ -136,13 +136,19 @@ export function buildMonitorSurfaceCopy(
       break;
   }
 
-  const attemptLabel = derived.attemptCount >= 1 ? `Attempt ${derived.attemptCount}` : null;
+  const attemptLabel =
+    derived.attemptCount < 1
+      ? null
+      : derived.maxAttempts
+        ? `Attempt ${derived.attemptCount} of ${derived.maxAttempts}`
+        : `Attempt ${derived.attemptCount}`;
+  const attemptLimitLabel = attemptLabel && !derived.maxAttempts && derived.source === "monitor" ? "No attempt limit" : null;
   const serviceLabel = derived.serviceName ? `Watching: ${derived.serviceName}` : null;
 
-  const bannerMeta = [statusHint, `${absolute} (your time)`, attemptLabel, serviceLabel].filter(
+  const bannerMeta = [statusHint, `${absolute} (your time)`, attemptLabel, attemptLimitLabel, serviceLabel].filter(
     (piece): piece is string => Boolean(piece),
   );
-  const stripMeta = [statusHint, absolute, attemptLabel, serviceLabel].filter(
+  const stripMeta = [statusHint, absolute, attemptLabel, attemptLimitLabel, serviceLabel].filter(
     (piece): piece is string => Boolean(piece),
   );
 

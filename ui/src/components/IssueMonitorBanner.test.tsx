@@ -75,6 +75,29 @@ describe("buildMonitorSurfaceCopy", () => {
     expect(copy!.stripMeta).toContain("Attempt 3");
   });
 
+  it("shows the attempt limit the agent set and says when there is none", () => {
+    const nextCheckAt = new Date(NOW.getTime() + 15 * 60_000).toISOString();
+    const limited = buildMonitorSurfaceCopy(
+      derived({ state: "retrying", nextCheckAt, attemptCount: 3, maxAttempts: 10 }),
+      NOW,
+    );
+    expect(limited!.bannerMeta).toContain("Attempt 3 of 10");
+    expect(limited!.bannerMeta).not.toContain("No attempt limit");
+
+    const unlimited = buildMonitorSurfaceCopy(
+      derived({ state: "retrying", nextCheckAt, attemptCount: 20 }),
+      NOW,
+    );
+    expect(unlimited!.bannerMeta).toContain("Attempt 20");
+    expect(unlimited!.stripMeta).toContain("No attempt limit");
+
+    const retry = buildMonitorSurfaceCopy(
+      derived({ state: "retrying", source: "scheduled-retry", nextCheckAt, attemptCount: 2 }),
+      NOW,
+    );
+    expect(retry!.bannerMeta).not.toContain("No attempt limit");
+  });
+
   it("uses agent copy for scheduled retries without a monitor", () => {
     const copy = buildMonitorSurfaceCopy(
       derived({

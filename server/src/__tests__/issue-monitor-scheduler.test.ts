@@ -150,7 +150,7 @@ describeEmbeddedPostgres("issue monitor scheduler", () => {
   });
 
   async function seedFixture(input?: {
-    agentStatus?: "active" | "paused";
+    agentStatus?: "active" | "paused" | "terminated";
     issueStatus?: "in_progress" | "in_review";
     monitorAttemptCount?: number;
     monitor?: Record<string, unknown>;
@@ -512,28 +512,72 @@ describeEmbeddedPostgres("issue monitor scheduler", () => {
     });
   });
 
-  it("clears due monitors that cannot be dispatched and records a skip", async () => {
-    const { issueId } = await seedFixture({ agentStatus: "paused" });
-    const heartbeat = heartbeatService(db);
-    const tickAt = new Date("2026-04-11T12:31:00.000Z");
+  async function monitorBlockNotices(issueId: string) {
+    const comments = await db.select().from(issueComments).where(eq(issueComments.issueId, issueId))
+      .then((rows) => rows.filter((row) => row.authorType === "system"));
+    const skipped = await db.select().from(activityLog).where(eq(activityLog.entityId, issueId))
+      .then((rows) => rows.filter((row) => row.action === "issue.monitor_skipped"));
+    return { comments, skipped };
+  }
 
-    const result = await heartbeat.tickTimers(tickAt);
+  it("keeps a due monitor while its agent is paused, reports it once, and fires after the agent resumes", async () => {
+    const { issueId, agentId } = await seedFixture({ agentStatus: "paused" });
+    const heartbeat = heartbeatService(db);
+    const firstTick = new Date("2026-04-11T12:31:00.000Z");
+
+    expect((await heartbeat.tickTimers(firstTick)).skipped).toBe(1);
+
+    const firstRetry = new Date(firstTick.getTime() + 5 * 60_000);
+    const [held] = await db.select().from(issues).where(eq(issues.id, issueId));
+    expect(held!.monitorNextCheckAt?.toISOString()).toBe(firstRetry.toISOString());
+    expect(held!.monitorWakeRequestedAt).toBeNull();
+    expect(held!.monitorAttemptCount).toBe(0);
+    expect(normalizeIssueExecutionPolicy(held!.executionPolicy ?? null)?.monitor?.nextCheckAt).toBe(firstRetry.toISOString());
+    expect(parseIssueExecutionState(held!.executionState)?.monitor).toMatchObject({
+      status: "scheduled",
+      nextCheckAt: firstRetry.toISOString(),
+    });
+    const reported = await monitorBlockNotices(issueId);
+    expect(reported.comments).toHaveLength(1);
+    expect(reported.comments[0]!.body).toContain("retries every 5 minutes");
+    expect(reported.skipped).toHaveLength(1);
+    expect(reported.skipped[0]!.details).toMatchObject({ retryAt: firstRetry.toISOString() });
+
+    const secondTick = new Date(firstRetry.getTime() + 1_000);
+    expect((await heartbeat.tickTimers(secondTick)).skipped).toBe(1);
+    const [stillHeld] = await db.select().from(issues).where(eq(issues.id, issueId));
+    expect(stillHeld!.monitorNextCheckAt?.toISOString()).toBe(new Date(secondTick.getTime() + 5 * 60_000).toISOString());
+    const repeated = await monitorBlockNotices(issueId);
+    expect(repeated.comments).toHaveLength(1);
+    expect(repeated.skipped).toHaveLength(1);
+
+    await db.update(agents).set({ status: "active" }).where(eq(agents.id, agentId));
+    const resumedTick = new Date(stillHeld!.monitorNextCheckAt!.getTime() + 1_000);
+    expect((await heartbeat.tickTimers(resumedTick)).enqueued).toBe(1);
+    expect(await monitorDueWakes(agentId)).toHaveLength(1);
+    const [fired] = await db.select().from(issues).where(eq(issues.id, issueId));
+    expect(fired!.monitorNextCheckAt).toBeNull();
+    expect(fired!.monitorAttemptCount).toBe(1);
+  });
+
+  it("clears a due monitor whose agent was terminated and tells the issue why", async () => {
+    const { issueId } = await seedFixture({ agentStatus: "terminated" });
+    const heartbeat = heartbeatService(db);
+
+    const result = await heartbeat.tickTimers(new Date("2026-04-11T12:31:00.000Z"));
 
     expect(result.skipped).toBe(1);
-
     const issue = await db.select().from(issues).where(eq(issues.id, issueId)).then((rows) => rows[0]!);
     expect(issue.monitorNextCheckAt).toBeNull();
     expect(parseIssueExecutionState(issue.executionState)?.monitor).toMatchObject({
       status: "cleared",
       clearReason: "dispatch_skipped",
     });
-
-    const activity = await db
-      .select()
-      .from(activityLog)
-      .where(eq(activityLog.entityId, issueId))
-      .then((rows) => rows.map((row) => row.action));
-    expect(activity).toContain("issue.monitor_skipped");
+    const reported = await monitorBlockNotices(issueId);
+    expect(reported.comments).toHaveLength(1);
+    expect(reported.comments[0]!.body).toContain("cleared the monitor");
+    expect(reported.skipped).toHaveLength(1);
+    expect(reported.skipped[0]!.details).toMatchObject({ retryAt: null });
   });
 
   it("clears exhausted monitors and queues bounded owner recovery instead of another due check", async () => {
@@ -626,48 +670,54 @@ describeEmbeddedPostgres("issue monitor scheduler", () => {
       .then((rows) => rows.filter((row) => row.reason === "issue_monitor_due"));
   }
 
-  it("backs off a due monitor when nothing changed since its last trigger", async () => {
-    const { companyId, issueId, agentId, nextCheckAt } = await seedFixture();
+  it("fires an agent-scheduled monitor at its due time when nothing changed since its last trigger", async () => {
+    const { issueId, agentId, nextCheckAt } = await seedFixture();
     await markPreviouslyTriggered(issueId, new Date("2026-04-11T12:00:00.000Z"));
-    await db.insert(issueComments).values({ companyId, issueId, authorAgentId: agentId, body: "Still waiting on the deploy." });
     const heartbeat = heartbeatService(db);
-    const firstTick = new Date("2026-04-11T12:31:00.000Z");
+    const tickAt = new Date(nextCheckAt.getTime() + 1_000);
 
-    const first = await heartbeat.tickTimers(firstTick);
+    const result = await heartbeat.tickTimers(tickAt);
 
-    expect(first.enqueued).toBe(0);
-    expect(await monitorDueWakes(agentId)).toHaveLength(0);
-    const [deferred] = await db.select().from(issues).where(eq(issues.id, issueId));
-    const firstNext = new Date(firstTick.getTime() + 2 * 60_000);
-    expect(deferred!.monitorNextCheckAt?.toISOString()).toBe(firstNext.toISOString());
-    expect(deferred!.monitorNextCheckAt!.getTime()).toBeGreaterThan(nextCheckAt.getTime());
-    expect(deferred!.monitorWakeRequestedAt).toBeNull();
-    expect(deferred!.monitorAttemptCount).toBe(1);
-    expect(normalizeIssueExecutionPolicy(deferred!.executionPolicy ?? null)?.monitor?.nextCheckAt).toBe(firstNext.toISOString());
-    expect(parseIssueExecutionState(deferred!.executionState)?.monitor).toMatchObject({
-      status: "scheduled", nextCheckAt: firstNext.toISOString(),
-    });
-    const scheduled = await db.select().from(activityLog).where(eq(activityLog.entityId, issueId))
+    expect(result.enqueued).toBe(1);
+    expect(await monitorDueWakes(agentId)).toHaveLength(1);
+    const [issue] = await db.select().from(issues).where(eq(issues.id, issueId));
+    expect(issue!.monitorNextCheckAt).toBeNull();
+    expect(issue!.monitorLastTriggeredAt?.toISOString()).toBe(tickAt.toISOString());
+    expect(issue!.monitorAttemptCount).toBe(2);
+    const rescheduled = await db.select().from(activityLog).where(eq(activityLog.entityId, issueId))
       .then((rows) => rows.filter((row) => row.action === "issue.monitor_scheduled"));
-    expect(scheduled).toHaveLength(1);
-    expect(scheduled[0]!.details).toMatchObject({
-      source: "no_change_backoff",
-      previousNextCheckAt: nextCheckAt.toISOString(),
-      nextCheckAt: firstNext.toISOString(),
-      backoffMs: 2 * 60_000,
-    });
-
-    const secondTick = new Date(firstNext.getTime() + 1_000);
-    expect((await heartbeat.tickTimers(secondTick)).enqueued).toBe(0);
-    const [again] = await db.select().from(issues).where(eq(issues.id, issueId));
-    expect(again!.monitorNextCheckAt?.toISOString()).toBe(new Date(secondTick.getTime() + 4 * 60_000).toISOString());
-    expect(await monitorDueWakes(agentId)).toHaveLength(0);
+    expect(rescheduled).toHaveLength(0);
   });
 
-  it("fires a due monitor exactly once when a comment arrived since its last trigger", async () => {
-    const { companyId, issueId, agentId } = await seedFixture();
+  it("fires every re-armed ten minute check on time without a quiet period growing", async () => {
+    const { issueId, agentId, nextCheckAt } = await seedFixture();
     await markPreviouslyTriggered(issueId, new Date("2026-04-11T12:00:00.000Z"));
-    await db.insert(issueComments).values({ companyId, issueId, authorUserId: "board-user", body: "The deploy finished." });
+    const heartbeat = heartbeatService(db);
+    let dueAt = nextCheckAt;
+    for (let round = 0; round < 4; round += 1) {
+      const tickAt = new Date(dueAt.getTime() + 1_000);
+      expect((await heartbeat.tickTimers(tickAt)).enqueued).toBe(1);
+      await waitForHeartbeatIdle();
+      dueAt = new Date(tickAt.getTime() + 10 * 60_000);
+      await db.update(issues).set({
+        monitorNextCheckAt: dueAt,
+        monitorWakeRequestedAt: null,
+        executionPolicy: {
+          mode: "normal",
+          commentRequired: true,
+          stages: [],
+          monitor: { nextCheckAt: dueAt.toISOString(), notes: "Check deploy", scheduledBy: "assignee" },
+        },
+      }).where(eq(issues.id, issueId));
+    }
+
+    expect(await monitorDueWakes(agentId)).toHaveLength(4);
+    const [issue] = await db.select().from(issues).where(eq(issues.id, issueId));
+    expect(issue!.monitorAttemptCount).toBe(5);
+  });
+
+  it("never clears a monitor without maxAttempts however many attempts it has used", async () => {
+    const { issueId, agentId } = await seedFixture({ monitorAttemptCount: 499 });
     const heartbeat = heartbeatService(db);
 
     const result = await heartbeat.tickTimers(new Date("2026-04-11T12:31:00.000Z"));
@@ -675,8 +725,12 @@ describeEmbeddedPostgres("issue monitor scheduler", () => {
     expect(result.enqueued).toBe(1);
     expect(await monitorDueWakes(agentId)).toHaveLength(1);
     const [issue] = await db.select().from(issues).where(eq(issues.id, issueId));
-    expect(issue!.monitorNextCheckAt).toBeNull();
-    expect(issue!.monitorAttemptCount).toBe(2);
+    expect(issue!.monitorAttemptCount).toBe(500);
+    expect(parseIssueExecutionState(issue!.executionState)?.monitor).toMatchObject({
+      status: "triggered",
+      attemptCount: 500,
+      clearReason: null,
+    });
   });
 
   it("keeps firing external-service monitors without new issue activity", async () => {
@@ -689,24 +743,6 @@ describeEmbeddedPostgres("issue monitor scheduler", () => {
     const result = await heartbeat.tickTimers(new Date("2026-04-11T12:31:00.000Z"));
 
     expect(result.enqueued).toBe(1);
-    expect(await monitorDueWakes(agentId)).toHaveLength(1);
-  });
-
-  it("fires an unchanged monitor once its backoff reaches the cap", async () => {
-    const { issueId, agentId } = await seedFixture();
-    await markPreviouslyTriggered(issueId, new Date("2026-04-11T12:00:00.000Z"));
-    const heartbeat = heartbeatService(db);
-    const delays: number[] = [];
-    let tickAt = new Date("2026-04-11T12:31:00.000Z");
-    for (let tick = 0; tick < 10; tick += 1) {
-      const result = await heartbeat.tickTimers(tickAt);
-      if (result.enqueued > 0) break;
-      const [issue] = await db.select().from(issues).where(eq(issues.id, issueId));
-      delays.push(issue!.monitorNextCheckAt!.getTime() - tickAt.getTime());
-      tickAt = new Date(issue!.monitorNextCheckAt!.getTime() + 1_000);
-    }
-
-    expect(delays).toEqual([2, 4, 8, 16, 30].map((minutes) => minutes * 60_000));
     expect(await monitorDueWakes(agentId)).toHaveLength(1);
   });
 

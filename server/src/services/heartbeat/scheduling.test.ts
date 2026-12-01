@@ -167,6 +167,13 @@ describe.skipIf(!postgres.supported)("heartbeat scheduling database boundary", (
       source: "on_demand", requestedByActorType: "user", requestedByActorId: "board-user",
     }));
     expect(await f.scheduler.tickTimers(now)).toEqual({ checked: 1, enqueued: 0, skipped: 1 });
+    expect(await readIssue(f.issue.id)).toMatchObject({ monitorNextCheckAt: new Date(now.getTime() + 5 * 60_000), monitorWakeRequestedAt: null });
+  });
+
+  it("clears a scheduled monitor once its agent can never run it", async () => {
+    const f = await fixture();
+    f.deps.enqueueWakeup.mockRejectedValue(conflict("Agent is not invokable in its current state", { reason: "terminated" }));
+    expect(await f.scheduler.tickTimers(now)).toEqual({ checked: 1, enqueued: 0, skipped: 1 });
     expect(await readIssue(f.issue.id)).toMatchObject({ monitorNextCheckAt: null });
   });
 

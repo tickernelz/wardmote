@@ -71,8 +71,8 @@ export interface HeartbeatSchedulingDependencies
   getSchedulingSuppression: () => Promise<{ suppressed: boolean }>;
 }
 
-const ISSUE_MONITOR_NO_CHANGE_BASE_BACKOFF_MS = 2 * 60 * 1000;
-const ISSUE_MONITOR_NO_CHANGE_MAX_BACKOFF_MS = 30 * 60 * 1000;
+const ISSUE_MONITOR_DISPATCH_RETRY_MS = 5 * 60 * 1000;
+const PERMANENT_MONITOR_DISPATCH_BLOCK_REASONS = new Set(["missing", "terminated", "adapter_retired"]);
 
 function readNonEmptyString(value: unknown): string | null {
   return typeof value === "string" && value.trim().length > 0 ? value : null;
@@ -537,82 +537,106 @@ export function createHeartbeatScheduling(
     };
   }
 
-  function watchesExternalService(monitor: IssueExecutionMonitorPolicy | null, persistedPolicy: unknown) {
-    return monitor?.kind === "external_service" || Boolean(readNonEmptyString(monitor?.serviceName))
-      || Boolean(readNonEmptyString(parseObject(parseObject(persistedPolicy).monitor).externalRef));
+  function isRecoverableMonitorDispatchBlock(err: HttpError) {
+    if (err.status === 404) return false;
+    const reason = readNonEmptyString(parseObject(err.details).reason);
+    return !(reason && PERMANENT_MONITOR_DISPATCH_BLOCK_REASONS.has(reason));
   }
 
-  async function issueChangedSinceMonitorTrigger(claimed: IssueMonitorDispatchRow, since: Date) {
-    const assigneeAgentId = claimed.assigneeAgentId!;
-    const [comment] = await db.select({ id: issueComments.id }).from(issueComments)
-      .where(and(eq(issueComments.issueId, claimed.id), isNull(issueComments.deletedAt),
-        gt(issueComments.createdAt, since),
-        sql`${issueComments.authorAgentId} is distinct from ${assigneeAgentId}::uuid`))
-      .limit(1);
-    if (comment) return true;
-    const [activity] = await db.select({ id: activityLog.id }).from(activityLog)
+  async function monitorDispatchBlockReported(claimed: IssueMonitorDispatchRow) {
+    const [reported] = await db.select({ id: activityLog.id }).from(activityLog)
       .where(and(eq(activityLog.companyId, claimed.companyId), eq(activityLog.entityType, "issue"),
-        eq(activityLog.entityId, claimed.id), gt(activityLog.createdAt, since),
-        sql`${activityLog.action} not like 'issue.monitor%'`,
-        sql`${activityLog.action} <> 'issue.read_marked'`,
-        sql`(${activityLog.details} ? 'status' or (${activityLog.agentId} is distinct from ${assigneeAgentId}::uuid
-          and not (${activityLog.actorType} = 'agent' and ${activityLog.actorId} = ${assigneeAgentId})))`))
+        eq(activityLog.entityId, claimed.id), eq(activityLog.action, "issue.monitor_skipped"),
+        gt(activityLog.createdAt, claimed.monitorLastTriggeredAt ?? new Date(0))))
       .limit(1);
-    return Boolean(activity);
+    return Boolean(reported);
   }
 
-  async function nextNoChangeMonitorBackoffMs(claimed: IssueMonitorDispatchRow, since: Date) {
-    const [previous] = await db.select({ backoffMs: sql<string | null>`${activityLog.details}->>'backoffMs'` })
-      .from(activityLog)
-      .where(and(eq(activityLog.companyId, claimed.companyId), eq(activityLog.entityType, "issue"),
-        eq(activityLog.entityId, claimed.id), eq(activityLog.action, "issue.monitor_scheduled"),
-        sql`${activityLog.details}->>'source' = 'no_change_backoff'`, gt(activityLog.createdAt, since)))
-      .orderBy(desc(activityLog.createdAt))
-      .limit(1);
-    const previousMs = Number(previous?.backoffMs ?? Number.NaN);
-    if (!Number.isFinite(previousMs) || previousMs <= 0) return ISSUE_MONITOR_NO_CHANGE_BASE_BACKOFF_MS;
-    if (previousMs >= ISSUE_MONITOR_NO_CHANGE_MAX_BACKOFF_MS) return null;
-    return Math.min(previousMs * 2, ISSUE_MONITOR_NO_CHANGE_MAX_BACKOFF_MS);
-  }
-
-  async function deferUnchangedIssueMonitor(claimed: IssueMonitorDispatchRow, monitor: IssueExecutionMonitorPolicy | null,
-    now: Date) {
-    const lastTriggeredAt = claimed.monitorLastTriggeredAt;
-    if (!monitor || !lastTriggeredAt || watchesExternalService(monitor, claimed.executionPolicy)) return null;
-    if (await issueChangedSinceMonitorTrigger(claimed, lastTriggeredAt)) return null;
-    const backoffMs = await nextNoChangeMonitorBackoffMs(claimed, lastTriggeredAt);
-    if (backoffMs === null) return null;
-    const nextCheckAt = new Date(now.getTime() + backoffMs);
-    const nextCheckAtIso = nextCheckAt.toISOString();
-    const deferred = await db.update(issues).set({
-      monitorNextCheckAt: nextCheckAt,
-      monitorWakeRequestedAt: null,
-      executionPolicy: sql`jsonb_set(${issues.executionPolicy}, '{monitor,nextCheckAt}', to_jsonb(${nextCheckAtIso}::text))`,
-      executionState: sql`case when jsonb_typeof(${issues.executionState}->'monitor') = 'object'
-        then jsonb_set(${issues.executionState}, '{monitor,nextCheckAt}', to_jsonb(${nextCheckAtIso}::text))
-        else ${issues.executionState} end`,
-      updatedAt: new Date(),
-    }).where(issueMonitorClaimCondition(claimed)).returning({ id: issues.id });
-    if (deferred.length === 0) return { outcome: "skipped" as const, reason: "monitor_replaced" };
+  async function announceIssueMonitorBlock(
+    claimed: IssueMonitorDispatchRow,
+    input: {
+      err: HttpError;
+      scheduledAtIso: string;
+      nextAttemptCount: number;
+      retryAtIso: string | null;
+      actorType: "user" | "agent" | "system";
+      actorId: string;
+      agentId: string | null;
+      runId: string | null;
+      activitySource: "manual" | "scheduled";
+    },
+  ) {
+    const label = formatIssueIdentifierLink(claimed.identifier, claimed.id);
+    const retryMinutes = ISSUE_MONITOR_DISPATCH_RETRY_MS / 60_000;
+    await db.insert(issueComments).values({
+      companyId: claimed.companyId,
+      issueId: claimed.id,
+      authorType: "system",
+      body: input.retryAtIso
+        ? `Wardmote could not wake the agent for the monitor check scheduled for ${label} at ${input.scheduledAtIso}: ${input.err.message}. The monitor is kept and Wardmote retries every ${retryMinutes} minutes until the agent can run.`
+        : `Wardmote cleared the monitor scheduled for ${label} at ${input.scheduledAtIso} because the agent can no longer be woken: ${input.err.message}. Schedule a new monitor once an agent can run this issue.`,
+      presentation: {
+        kind: "system_notice",
+        tone: "warning",
+        title: input.retryAtIso ? "Monitor check delayed" : "Monitor cleared",
+        density: "compact",
+        detailsDefaultOpen: false,
+      },
+    });
     await logActivity(db, {
       companyId: claimed.companyId,
-      actorType: "system",
-      actorId: "heartbeat_scheduler",
-      agentId: null,
-      runId: null,
-      action: "issue.monitor_scheduled",
+      actorType: input.actorType,
+      actorId: input.actorId,
+      agentId: input.agentId,
+      runId: input.runId,
+      action: "issue.monitor_skipped",
       entityType: "issue",
       entityId: claimed.id,
       details: {
         identifier: claimed.identifier,
-        source: "no_change_backoff",
-        previousNextCheckAt: claimed.monitorNextCheckAt!.toISOString(),
-        nextCheckAt: nextCheckAtIso,
-        lastTriggeredAt: lastTriggeredAt.toISOString(),
-        backoffMs,
+        nextCheckAt: input.scheduledAtIso,
+        attemptCount: input.nextAttemptCount,
+        notes: claimed.monitorNotes ?? null,
+        reason: input.err.message,
+        retryAt: input.retryAtIso,
+        source: input.activitySource,
       },
     });
-    return { outcome: "skipped" as const, reason: "monitor_no_change_backoff" };
+  }
+
+  async function retryBlockedIssueMonitor(
+    claimed: IssueMonitorDispatchRow,
+    input: {
+      err: HttpError;
+      now: Date;
+      scheduledAtIso: string;
+      nextAttemptCount: number;
+      actorType: "user" | "agent" | "system";
+      actorId: string;
+      agentId: string | null;
+      runId: string | null;
+      activitySource: "manual" | "scheduled";
+    },
+  ) {
+    const alreadyReported = await monitorDispatchBlockReported(claimed);
+    const retryAt = new Date(input.now.getTime() + ISSUE_MONITOR_DISPATCH_RETRY_MS);
+    const retryAtIso = retryAt.toISOString();
+    const deferred = await db
+      .update(issues)
+      .set({
+        monitorNextCheckAt: retryAt,
+        monitorWakeRequestedAt: null,
+        executionPolicy: sql`jsonb_set(${issues.executionPolicy}, '{monitor,nextCheckAt}', to_jsonb(${retryAtIso}::text))`,
+        executionState: sql`case when jsonb_typeof(${issues.executionState}->'monitor') = 'object'
+          then jsonb_set(${issues.executionState}, '{monitor,nextCheckAt}', to_jsonb(${retryAtIso}::text))
+          else ${issues.executionState} end`,
+        updatedAt: new Date(),
+      })
+      .where(issueMonitorClaimCondition(claimed))
+      .returning({ id: issues.id });
+    if (deferred.length === 0) return { outcome: "skipped" as const, reason: "monitor_replaced" };
+    if (!alreadyReported) await announceIssueMonitorBlock(claimed, { ...input, retryAtIso });
+    return { outcome: "skipped" as const, reason: input.err.message };
   }
 
   function issueMonitorClaimCondition(claimed: IssueMonitorDispatchRow) {
@@ -635,7 +659,6 @@ export function createHeartbeatScheduling(
       runId: string | null;
       clearOnClientError: boolean;
       activitySource: "manual" | "scheduled";
-      deferWhenUnchanged: boolean;
     },
   ) {
     if (!claimed.assigneeAgentId || !claimed.monitorNextCheckAt) {
@@ -708,11 +731,6 @@ export function createHeartbeatScheduling(
         runId: input.runId,
         activitySource: input.activitySource,
       });
-    }
-
-    if (input.deferWhenUnchanged) {
-      const deferred = await deferUnchangedIssueMonitor(claimed, monitor, input.now);
-      if (deferred) return deferred;
     }
 
     try {
@@ -850,7 +868,20 @@ export function createHeartbeatScheduling(
     } catch (err) {
       if (err instanceof HttpError && err.status >= 400 && err.status < 500) {
         if (input.clearOnClientError) {
-          await db
+          const blockContext = {
+            err,
+            scheduledAtIso,
+            nextAttemptCount,
+            actorType: input.actorType,
+            actorId: input.actorId,
+            agentId: input.agentId,
+            runId: input.runId,
+            activitySource: input.activitySource,
+          };
+          if (isRecoverableMonitorDispatchBlock(err)) {
+            return retryBlockedIssueMonitor(claimed, { ...blockContext, now: input.now });
+          }
+          const cleared = await db
             .update(issues)
             .set({
               ...monitorOnlyDispatchPatch(buildIssueMonitorClearedPatch({
@@ -861,26 +892,11 @@ export function createHeartbeatScheduling(
               })),
               updatedAt: new Date(),
             })
-            .where(issueMonitorClaimCondition(claimed));
+            .where(issueMonitorClaimCondition(claimed))
+            .returning({ id: issues.id });
+          if (cleared.length === 0) return { outcome: "skipped" as const, reason: "monitor_replaced" };
 
-          await logActivity(db, {
-            companyId: claimed.companyId,
-            actorType: input.actorType,
-            actorId: input.actorId,
-            agentId: input.agentId,
-            runId: input.runId,
-            action: "issue.monitor_skipped",
-            entityType: "issue",
-            entityId: claimed.id,
-            details: {
-              identifier: claimed.identifier,
-              nextCheckAt: scheduledAtIso,
-              attemptCount: nextAttemptCount,
-              notes: claimed.monitorNotes ?? null,
-              reason: err.message,
-              source: input.activitySource,
-            },
-          });
+          await announceIssueMonitorBlock(claimed, { ...blockContext, retryAtIso: null });
 
           return { outcome: "skipped" as const, reason: err.message };
         }
@@ -994,7 +1010,6 @@ export function createHeartbeatScheduling(
       runId: input?.runId ?? null,
       clearOnClientError: false,
       activitySource: "manual",
-      deferWhenUnchanged: false,
     });
   }
 
@@ -1066,7 +1081,6 @@ export function createHeartbeatScheduling(
           runId: null,
           clearOnClientError: true,
           activitySource: "scheduled",
-          deferWhenUnchanged: true,
         });
         if (result.outcome === "triggered") triggered += 1;
         if (result.outcome === "skipped") skipped += 1;
