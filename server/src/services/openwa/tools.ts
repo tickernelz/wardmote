@@ -36,7 +36,7 @@ import { getStorageService } from "../../storage/index.js";
 import type { StorageService } from "../../storage/types.js";
 import { canActorReadIssuePrivacy } from "../authorization.js";
 import { instanceSettingsService } from "../instance-settings.js";
-import { claimOpenwaCompletionReport, isOpenwaCompletionTurn, openwaCompletionOwedToOwner, settleOpenwaCompletionReport } from "../chat-completion-delivery.js";
+import { claimOpenwaCompletionReport, isOpenwaCompletionTurn, openwaCompletionOwedToOwner, settleOpenwaCompletionReport, silenceOpenwaCompletionReport } from "../chat-completion-delivery.js";
 import { openwaOwnerFacingChat, registerOpenwaGroupGateway } from "./owner-group.js";
 import { openwaGroupParticipants, openwaMentionParticipant, type OpenwaGroupParticipants } from "./group-participants.js";
 import { parseOpenwaThreadId } from "./adapter.js";
@@ -135,6 +135,7 @@ export type OpenwaToolErrorCode =
   | "linked_chat_not_allowed"
   | "linked_session_unavailable"
   | "completion_already_reported"
+  | "completion_silenced"
   | "completion_report_origin_only"
   | "invalid_arguments";
 
@@ -1212,8 +1213,11 @@ async function openwaSend(ctx: ToolContext, args: Args): Promise<Record<string, 
   if (ctx.completion) {
     if (!target.isOrigin)
       throw new OpenwaToolError(403, "completion_report_origin_only", "A task_completion run reports only to the origin chat; omit `chat`");
-    if ((await claimOpenwaCompletionReport(ctx.db, { companyId: ctx.endpoint.companyId, runId: ctx.run.id, actionId: action.id })) === "reported")
+    const claim = await claimOpenwaCompletionReport(ctx.db, { companyId: ctx.endpoint.companyId, runId: ctx.run.id, actionId: action.id });
+    if (claim === "reported")
       throw new OpenwaToolError(409, "completion_already_reported", "These task outcomes were already reported in this chat; end the run without sending anything else");
+    if (claim === "silenced")
+      throw new OpenwaToolError(409, "completion_silenced", "This run already chose silence for these task outcomes; end the run without sending anything");
   }
   const releaseReport = async (delivered: boolean) => {
     if (ctx.completion) await settleOpenwaCompletionReport(ctx.db, { companyId: ctx.endpoint.companyId, actionId: action.id, delivered });
@@ -1706,6 +1710,9 @@ async function openwaStaySilent(ctx: ToolContext, args: Args): Promise<Record<st
         : and(visibleTriggerScope(ctx), eq(chatDeliveries.triggerClass, runClass)),
     )
     .returning({ id: chatDeliveries.id });
+  const completionSilenced = ctx.completion
+    ? await silenceOpenwaCompletionReport(ctx.db, { companyId: ctx.endpoint.companyId, runId: ctx.run.id, issueId: ctx.binding.issueId })
+    : 0;
   await recordOpenwaRunOutcome(ctx.db, {
     companyId: ctx.endpoint.companyId,
     endpointId: ctx.endpoint.id,
@@ -1715,7 +1722,7 @@ async function openwaStaySilent(ctx: ToolContext, args: Args): Promise<Record<st
   });
   const silenced = rows.map((row) => row.id);
   const skipped = listed ? listed.filter((id) => !silenced.includes(id)) : [];
-  return { silenced, ...(skipped.length ? { notPending: skipped } : {}) };
+  return { silenced, ...(skipped.length ? { notPending: skipped } : {}), ...(completionSilenced ? { completionSilenced } : {}) };
 }
 
 async function openwaHandoff(ctx: ToolContext, args: Args): Promise<Record<string, unknown>> {

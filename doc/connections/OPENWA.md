@@ -1166,7 +1166,9 @@ of the task's siblings and parent.
   `completion_report_origin_only`. The send is reserved on the outbox row
   before the gateway call, so a run that fails or retries after a send (even
   an uncertain one) never sends again. A run that ends without sending is
-  retried up to 5 times.
+  retried up to 5 times, unless it called `openwa_stay_silent`: that closes its
+  unsent rows as `silenced` (no retry), and a later send in that run fails with
+  `completion_silenced`.
 - A task that stays blocked (for example its blockers change) is reported
   once; it is reported again only after it leaves `blocked` and is blocked
   again.

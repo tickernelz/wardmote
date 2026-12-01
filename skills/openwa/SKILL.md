@@ -297,8 +297,13 @@ anew.
   reassign, reopen, comment on or re-run any task in this run. End the run after
   the send; its final output is never published.
 - The server allows one report per change. A send after the report already
-  went out fails with `completion_already_reported`, and a send to another chat
+  went out fails with `completion_already_reported`, a send after
+  `openwa_stay_silent` with `completion_silenced`, and a send to another chat
   fails with `completion_report_origin_only`; end the run silently then.
+- When no report is owed (an owner asked for none, or the requester cancelled
+  the task themselves), call `openwa_stay_silent` instead of sending. It closes
+  the run's reports as `silenced`, so they are not retried; a run that ends
+  with neither a send nor `openwa_stay_silent` is retried.
 - `openwa_stay_silent({triggerIds?})` marks triggers you deliberately leave
   unanswered (default: every visible pending trigger of this run). Use it when no
   reply is appropriate.

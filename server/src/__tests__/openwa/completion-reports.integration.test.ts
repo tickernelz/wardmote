@@ -286,10 +286,13 @@ describe("OpenWA delegated task reports (embedded Postgres + fake gateway)", () 
     async function send(runId: string, text: string, extra: Record<string, unknown> = {}) {
       return executeOpenwaTool(db, { companyId, agentId: wira, runId, issueId: conversationId }, "openwa_send", { text, idempotencyKey: randomUUID(), ...extra });
     }
+    async function silence(runId: string, args: Record<string, unknown> = {}) {
+      return executeOpenwaTool(db, { companyId, agentId: wira, runId, issueId: conversationId }, "openwa_stay_silent", args);
+    }
     async function finishRun(runId: string, status: "succeeded" | "failed" = "succeeded") {
       await db.update(heartbeatRuns).set({ status, finishedAt: new Date() }).where(eq(heartbeatRuns.id, runId));
     }
-    return { gateway, companyId, wira, arif, lead, conversationId, wiraRunId, wakeup, deliveries, svc, delegate, rows, makeDue, wakeRuns, startTurn, send, finishRun };
+    return { gateway, companyId, wira, arif, lead, conversationId, wiraRunId, wakeup, deliveries, svc, delegate, rows, makeDue, wakeRuns, startTurn, send, silence, finishRun };
   }
 
   it("(a) reports one finished task while its sibling stays open, with exactly one WhatsApp message", async () => {
@@ -484,6 +487,83 @@ describe("OpenWA delegated task reports (embedded Postgres + fake gateway)", () 
     const stale = await t.send(silent.runId, "late").catch((error) => error);
     expect(stale).toBeInstanceOf(Error);
     expect(t.gateway.sends).toHaveLength(2);
+  }, 60_000);
+
+  async function completionTurn(title: string) {
+    const t = await setup();
+    const task = await t.delegate(title);
+    await t.svc.update(task.id, { status: "cancelled" });
+    await t.makeDue();
+    await t.deliveries.sweepPending();
+    expect(t.wakeup).toHaveBeenCalledOnce();
+    const turn = await t.startTurn((await t.wakeRuns())[0]!);
+    expect((await t.rows()).map((row) => row.status)).toEqual(["queued"]);
+    return { t, task, turn };
+  }
+
+  it("(silence a) a report turn that calls openwa_stay_silent closes the report without a retry wake", async () => {
+    const { t, turn } = await completionTurn("Cancelled by the requester");
+    await t.silence(turn.runId);
+    await t.finishRun(turn.runId);
+    await t.makeDue();
+    await t.deliveries.sweepPending();
+    expect(await t.rows()).toMatchObject([{ status: "silenced", attempts: 0, error: null }]);
+    expect(t.wakeup).toHaveBeenCalledOnce();
+    expect(t.gateway.sends).toHaveLength(0);
+  }, 60_000);
+
+  it("(silence a) explicit trigger ids and a repeated call leave the report closed", async () => {
+    const { t, turn } = await completionTurn("Held back at the owner's request");
+    await expect(t.silence(turn.runId, { triggerIds: [] })).resolves.toEqual({ silenced: [], completionSilenced: 1 });
+    await expect(t.silence(turn.runId, { triggerIds: [randomUUID()] })).resolves.toMatchObject({ silenced: [] });
+    expect((await t.rows()).map((row) => row.status)).toEqual(["silenced"]);
+  }, 60_000);
+
+  it("(silence b) a report turn that ends with neither a send nor openwa_stay_silent is still retried", async () => {
+    const { t, turn } = await completionTurn("Crashed report turn");
+    await t.finishRun(turn.runId, "failed");
+    await t.makeDue();
+    await t.deliveries.sweepPending();
+    expect(t.wakeup).toHaveBeenCalledTimes(2);
+    expect(await t.rows()).toMatchObject([{ status: "queued", attempts: 1 }]);
+    const quiet = await t.startTurn((await t.wakeRuns())[1]!);
+    await t.finishRun(quiet.runId, "succeeded");
+    await t.makeDue();
+    await t.deliveries.sweepPending();
+    expect(t.wakeup).toHaveBeenCalledTimes(3);
+    expect(await t.rows()).toMatchObject([{ status: "queued", attempts: 2 }]);
+    expect(t.gateway.sends).toHaveLength(0);
+  }, 60_000);
+
+  it("(silence c) a send after openwa_stay_silent is refused and never reports", async () => {
+    const { t, turn } = await completionTurn("Cancelled, then changed its mind");
+    await t.silence(turn.runId);
+    const late = await t.send(turn.runId, "Laporan terlambat").catch((error) => error);
+    expect(late).toBeInstanceOf(OpenwaToolError);
+    expect((late as OpenwaToolError).code).toBe("completion_silenced");
+    expect(t.gateway.sends).toHaveLength(0);
+    await t.finishRun(turn.runId);
+    await t.makeDue();
+    await t.deliveries.sweepPending();
+    expect(t.wakeup).toHaveBeenCalledOnce();
+    expect((await t.rows()).map((row) => row.status)).toEqual(["silenced"]);
+  }, 60_000);
+
+  it("(silence c) openwa_stay_silent after the report went out keeps the report delivered", async () => {
+    const { t, task, turn } = await completionTurn("Reported, then silenced");
+    await t.send(turn.runId, task.identifier + " dibatalkan");
+    const result = await t.silence(turn.runId);
+    expect(result).toEqual({ silenced: [] });
+    expect((await t.rows()).map((row) => row.status)).toEqual(["delivered"]);
+    expect(t.gateway.sends).toHaveLength(1);
+  }, 60_000);
+
+  it("(silence d) openwa_stay_silent in another run of the conversation leaves the report turn untouched", async () => {
+    const { t, task, turn } = await completionTurn("Reported by its own turn");
+    await expect(t.silence(t.wiraRunId)).resolves.toEqual({ silenced: [] });
+    expect((await t.rows()).map((row) => row.status)).toEqual(["queued"]);
+    await expect(t.send(turn.runId, task.identifier + " dibatalkan")).resolves.toMatchObject({ state: "delivered" });
+    expect((await t.rows()).map((row) => row.status)).toEqual(["delivered"]);
   }, 60_000);
 
   it("(g) the children-completed wake defers to the completion report for OpenWA conversation parents", async () => {

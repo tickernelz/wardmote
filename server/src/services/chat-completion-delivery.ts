@@ -1,5 +1,5 @@
 import { notifyDeliveryWork, DELIVERY_QUEUES } from "./delivery-work-notifications.js";
-import { and, asc, desc, eq, inArray, lte, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, lte, sql } from "drizzle-orm";
 import { agents, agentWakeupRequests, authUsers, chatCompletionDeliveries as deliveries, chatTaskHandoffs as handoffs,
   heartbeatRuns, issueComments, issueDocuments, issueRelations, issues, type Db } from "@tickernelz/wardmote-db";
 import { instanceSettingsService } from "./instance-settings.js";
@@ -13,6 +13,7 @@ type Run = typeof heartbeatRuns.$inferSelect;
 type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 type Connection = Db | Tx;
 const pending = ["pending", "queued"] as const;
+const reportTurnStatuses = ["queued", "delivered", "silenced"] as const;
 const activeRuns = ["queued", "scheduled_retry", "running"];
 export const OPENWA_COMPLETION_STATUSES = ["done", "cancelled", "blocked"] as const;
 export const OPENWA_COMPLETION_COALESCE_MS = 60_000;
@@ -236,7 +237,7 @@ export async function openwaCompletionTasks(db: Connection, input: { companyId: 
     .innerJoin(handoffs, and(eq(handoffs.taskId, deliveries.taskId), eq(handoffs.companyId, deliveries.companyId)))
     .innerJoin(issues, and(eq(issues.id, deliveries.taskId), eq(issues.companyId, deliveries.companyId)))
     .where(and(eq(deliveries.companyId, input.companyId), eq(deliveries.targetRunId, input.runId),
-      inArray(deliveries.status, ["queued", "delivered"]), eq(handoffs.channel, "openwa"), eq(handoffs.conversationId, input.issueId)))
+      inArray(deliveries.status, [...reportTurnStatuses]), eq(handoffs.channel, "openwa"), eq(handoffs.conversationId, input.issueId)))
     .orderBy(asc(deliveries.createdAt), asc(deliveries.id));
   return Promise.all(rows.map(row => openwaTaskReport(db, row.task)));
 }
@@ -246,7 +247,7 @@ export async function isOpenwaCompletionTurn(db: Connection, input: { companyId:
   const [row] = await db.select({ id: deliveries.id }).from(deliveries)
     .innerJoin(handoffs, and(eq(handoffs.taskId, deliveries.taskId), eq(handoffs.companyId, deliveries.companyId)))
     .where(and(eq(deliveries.companyId, input.companyId), eq(deliveries.targetRunId, input.runId),
-      inArray(deliveries.status, ["queued", "delivered"]), eq(handoffs.channel, "openwa"), eq(handoffs.conversationId, input.issueId)))
+      inArray(deliveries.status, [...reportTurnStatuses]), eq(handoffs.channel, "openwa"), eq(handoffs.conversationId, input.issueId)))
     .limit(1);
   return Boolean(row);
 }
@@ -255,22 +256,33 @@ export async function openwaCompletionOwedToOwner(db: Connection, input: { compa
   const rows = await db.select({ reportToOwner: handoffs.reportToOwner }).from(deliveries)
     .innerJoin(handoffs, and(eq(handoffs.taskId, deliveries.taskId), eq(handoffs.companyId, deliveries.companyId)))
     .where(and(eq(deliveries.companyId, input.companyId), eq(deliveries.targetRunId, input.runId),
-      inArray(deliveries.status, ["queued", "delivered"]), eq(handoffs.channel, "openwa"), eq(handoffs.conversationId, input.issueId)));
+      inArray(deliveries.status, [...reportTurnStatuses]), eq(handoffs.channel, "openwa"), eq(handoffs.conversationId, input.issueId)));
   return rows.length > 0 && rows.every(row => row.reportToOwner);
 }
 
 /** Reserves the run's one origin-chat report for a send action; "reported" when another send already owns it. */
-export async function claimOpenwaCompletionReport(db: Db, input: { companyId: string; runId: string; actionId: string }): Promise<"claimed" | "reported" | "none"> {
+export async function claimOpenwaCompletionReport(db: Db, input: { companyId: string; runId: string; actionId: string }): Promise<"claimed" | "reported" | "silenced" | "none"> {
   return db.transaction(async tx => {
     const rows = await tx.select().from(deliveries)
-      .where(and(eq(deliveries.companyId, input.companyId), eq(deliveries.targetRunId, input.runId), inArray(deliveries.status, ["queued", "delivered"])))
+      .where(and(eq(deliveries.companyId, input.companyId), eq(deliveries.targetRunId, input.runId), inArray(deliveries.status, [...reportTurnStatuses])))
       .for("update");
     if (rows.length === 0) return "none";
+    if (rows.some(row => row.status === "silenced")) return "silenced";
     if (rows.some(row => row.status === "delivered" || (row.responseActionId && row.responseActionId !== input.actionId))) return "reported";
     await tx.update(deliveries).set({ responseActionId: input.actionId })
       .where(inArray(deliveries.id, rows.map(row => row.id)));
     return "claimed";
   });
+}
+
+export async function silenceOpenwaCompletionReport(db: Db, input: { companyId: string; runId: string; issueId: string }): Promise<number> {
+  const openwaTasks = db.select({ taskId: handoffs.taskId }).from(handoffs)
+    .where(and(eq(handoffs.companyId, input.companyId), eq(handoffs.channel, "openwa"), eq(handoffs.conversationId, input.issueId)));
+  const closed = await db.update(deliveries).set({ status: "silenced", error: null })
+    .where(and(eq(deliveries.companyId, input.companyId), eq(deliveries.targetRunId, input.runId), eq(deliveries.status, "queued"),
+      isNull(deliveries.responseActionId), inArray(deliveries.taskId, openwaTasks)))
+    .returning({ id: deliveries.id });
+  return closed.length;
 }
 
 /** Settles a claimed report: delivered after a confirmed send, released after a send that delivered nothing. */
