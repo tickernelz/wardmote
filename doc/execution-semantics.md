@@ -715,9 +715,9 @@ Monitor policy lives under `executionPolicy.monitor` and includes:
 - `notes`: non-secret instructions for what the assignee should check
 - `serviceName`: optional non-secret external-service context
 - `externalRef`: optional external-service reference input; Wardmote treats it as secret-adjacent, redacts it before persistence/visibility, and omits it from activity and wake payloads
-- `timeoutAt`, `maxAttempts`, and `recoveryPolicy`: optional recovery hints for bounded waits. `maxAttempts` is an integer from 1 to 100 chosen by the agent; when it is omitted or `null` the monitor has no attempt limit, however many times it has fired
+- `timeoutAt`, `maxAttempts`, and `recoveryPolicy`: optional recovery hints for bounded waits
 
-A due monitor wakes the assignee at the `nextCheckAt` the agent asked for. Wardmote does not stretch the schedule when nothing changed on the issue since the last wake; an agent that wants fewer wakes asks for a later `nextCheckAt` or sets `maxAttempts` and `timeoutAt`.
+A due monitor wakes the assignee at the `nextCheckAt` the agent asked for. Wardmote does not stretch the schedule when nothing changed on the issue since the last wake; an agent that wants fewer wakes asks for a later `nextCheckAt`.
 
 A scheduled check that cannot wake the agent keeps the monitor when the cause can pass (agent paused or awaiting approval, budget block, company inactive) and retries every five minutes. The first failure of such a stretch posts a system comment on the issue naming the reason and the retry. A cause that cannot pass (agent terminated, missing, or on a retired adapter) clears the monitor with `dispatch_skipped` and a system comment that says so.
 

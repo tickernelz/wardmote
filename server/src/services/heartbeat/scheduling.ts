@@ -537,17 +537,23 @@ export function createHeartbeatScheduling(
     };
   }
 
-  function isRecoverableMonitorDispatchBlock(err: HttpError) {
-    if (err.status === 404) return false;
+  function isRecoverableMonitorDispatchBlock(err: HttpError, monitor: IssueExecutionMonitorPolicy | null) {
+    if (err.status === 404 || monitor?.serviceName === PROVIDER_QUOTA_MONITOR_SERVICE_NAME) return false;
     const reason = readNonEmptyString(parseObject(err.details).reason);
     return !(reason && PERMANENT_MONITOR_DISPATCH_BLOCK_REASONS.has(reason));
   }
 
   async function monitorDispatchBlockReported(claimed: IssueMonitorDispatchRow) {
+    const [latestSchedule] = await db.select({ createdAt: activityLog.createdAt }).from(activityLog)
+      .where(and(eq(activityLog.companyId, claimed.companyId), eq(activityLog.entityType, "issue"),
+        eq(activityLog.entityId, claimed.id), eq(activityLog.action, "issue.monitor_scheduled")))
+      .orderBy(desc(activityLog.createdAt))
+      .limit(1);
+    const since = Math.max(claimed.monitorLastTriggeredAt?.getTime() ?? 0, latestSchedule?.createdAt.getTime() ?? 0);
     const [reported] = await db.select({ id: activityLog.id }).from(activityLog)
       .where(and(eq(activityLog.companyId, claimed.companyId), eq(activityLog.entityType, "issue"),
         eq(activityLog.entityId, claimed.id), eq(activityLog.action, "issue.monitor_skipped"),
-        gt(activityLog.createdAt, claimed.monitorLastTriggeredAt ?? new Date(0))))
+        gt(activityLog.createdAt, new Date(since))))
       .limit(1);
     return Boolean(reported);
   }
@@ -568,13 +574,14 @@ export function createHeartbeatScheduling(
   ) {
     const label = formatIssueIdentifierLink(claimed.identifier, claimed.id);
     const retryMinutes = ISSUE_MONITOR_DISPATCH_RETRY_MS / 60_000;
+    const reason = input.err.message.replace(/[.\s]+$/, "");
     await db.insert(issueComments).values({
       companyId: claimed.companyId,
       issueId: claimed.id,
       authorType: "system",
       body: input.retryAtIso
-        ? `Wardmote could not wake the agent for the monitor check scheduled for ${label} at ${input.scheduledAtIso}: ${input.err.message}. The monitor is kept and Wardmote retries every ${retryMinutes} minutes until the agent can run.`
-        : `Wardmote cleared the monitor scheduled for ${label} at ${input.scheduledAtIso} because the agent can no longer be woken: ${input.err.message}. Schedule a new monitor once an agent can run this issue.`,
+        ? `Wardmote could not wake the agent for the monitor check scheduled for ${label} at ${input.scheduledAtIso}: ${reason}. The monitor is kept and Wardmote retries every ${retryMinutes} minutes until the agent can run.`
+        : `Wardmote cleared the monitor scheduled for ${label} at ${input.scheduledAtIso} because its check could not be dispatched: ${reason}. Schedule a new monitor if the wait is still needed.`,
       presentation: {
         kind: "system_notice",
         tone: "warning",
@@ -878,7 +885,7 @@ export function createHeartbeatScheduling(
             runId: input.runId,
             activitySource: input.activitySource,
           };
-          if (isRecoverableMonitorDispatchBlock(err)) {
+          if (isRecoverableMonitorDispatchBlock(err, monitor)) {
             return retryBlockedIssueMonitor(claimed, { ...blockContext, now: input.now });
           }
           const cleared = await db

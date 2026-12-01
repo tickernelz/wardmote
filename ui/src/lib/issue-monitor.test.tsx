@@ -112,19 +112,7 @@ describe("deriveMonitorState", () => {
       nextCheckAt: "2026-07-17T22:12:00.000Z",
       attemptCount: 1,
       serviceName: "API",
-      maxAttempts: null,
     });
-
-    expect(
-      deriveMonitorState(
-        {
-          executionState: {
-            monitor: { status: "scheduled", nextCheckAt: "2026-07-17T22:12:00.000Z", attemptCount: 2, maxAttempts: 5 },
-          },
-        },
-        now,
-      ),
-    ).toMatchObject({ attemptCount: 2, maxAttempts: 5 });
 
     expect(
       deriveMonitorState(

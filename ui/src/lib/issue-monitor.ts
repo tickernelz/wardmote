@@ -11,14 +11,12 @@ type MonitorDate = Date | string;
 type MonitorDetails = {
   nextCheckAt?: MonitorDate | null;
   attemptCount?: number | null;
-  maxAttempts?: number | null;
   serviceName?: string | null;
   status?: "scheduled" | "triggered" | "cleared" | null;
 };
 
 type MonitorPolicy = {
   nextCheckAt?: MonitorDate | null;
-  maxAttempts?: number | null;
   serviceName?: string | null;
 };
 
@@ -50,7 +48,6 @@ export interface DerivedMonitorState {
   source: "monitor" | "scheduled-retry" | "none";
   nextCheckAt: MonitorDate | null;
   attemptCount: number;
-  maxAttempts?: number | null;
   serviceName: string | null;
 }
 
@@ -201,25 +198,24 @@ export function deriveMonitorState(issue: MonitorIssueLike, now: MonitorDate = n
     (retryIsScheduled ? scheduledRetry?.scheduledRetryAttempt : null) ??
     0;
   const serviceName = runtimeMonitor?.serviceName ?? policyMonitor?.serviceName ?? null;
-  const maxAttempts = runtimeMonitor?.maxAttempts ?? policyMonitor?.maxAttempts ?? null;
 
   if (runtimeMonitor?.status === "cleared") {
-    return { state: "cleared", source, nextCheckAt, attemptCount, serviceName, maxAttempts };
+    return { state: "cleared", source, nextCheckAt, attemptCount, serviceName };
   }
 
   if (!hasMonitor && !retryIsScheduled) {
     return { state: "none", source, nextCheckAt: null, attemptCount: 0, serviceName: null };
   }
   if (!nextCheckAt) {
-    return { state: retryIsScheduled || attemptCount > 1 ? "retrying" : "scheduled", source, nextCheckAt, attemptCount, serviceName, maxAttempts };
+    return { state: retryIsScheduled || attemptCount > 1 ? "retrying" : "scheduled", source, nextCheckAt, attemptCount, serviceName };
   }
 
   const deltaMs = toTimestamp(nextCheckAt) - toTimestamp(now);
   if (deltaMs <= -DUE_NOW_GRACE_MS) {
-    return { state: "overdue", source, nextCheckAt, attemptCount, serviceName, maxAttempts };
+    return { state: "overdue", source, nextCheckAt, attemptCount, serviceName };
   }
   if (deltaMs <= 0) {
-    return { state: "due-now", source, nextCheckAt, attemptCount, serviceName, maxAttempts };
+    return { state: "due-now", source, nextCheckAt, attemptCount, serviceName };
   }
   return {
     state: retryIsScheduled || attemptCount > 1 ? "retrying" : "scheduled",
@@ -227,7 +223,6 @@ export function deriveMonitorState(issue: MonitorIssueLike, now: MonitorDate = n
     nextCheckAt,
     attemptCount,
     serviceName,
-    maxAttempts,
   };
 }
 
