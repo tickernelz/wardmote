@@ -71,6 +71,7 @@ const mockedAppendHeartbeatRunEvent = vi.mocked(appendHeartbeatRunEvent);
 const embeddedPostgresSupport = await getEmbeddedPostgresTestSupport();
 const describeEmbeddedPostgres = embeddedPostgresSupport.supported ? describe : describe.skip;
 const PROVIDER_QUOTA_TEST_ADAPTER = "provider_quota_test";
+const RETRY_PROMOTION_TEST_ADAPTER = "retry_promotion_test";
 
 if (!embeddedPostgresSupport.supported) {
   console.warn(
@@ -125,6 +126,16 @@ describeEmbeddedPostgres("heartbeat bounded retry scheduling", () => {
         testedAt: new Date().toISOString(),
       }),
     });
+    registerServerAdapter({
+      type: RETRY_PROMOTION_TEST_ADAPTER,
+      execute: async () => ({ exitCode: 0, signal: null, timedOut: false, errorMessage: null }),
+      testEnvironment: async () => ({
+        adapterType: RETRY_PROMOTION_TEST_ADAPTER,
+        status: "pass",
+        checks: [],
+        testedAt: new Date().toISOString(),
+      }),
+    });
   }, 20_000);
 
   afterEach(async () => {
@@ -140,6 +151,7 @@ describeEmbeddedPostgres("heartbeat bounded retry scheduling", () => {
   });
 
   afterAll(async () => {
+    unregisterServerAdapter(RETRY_PROMOTION_TEST_ADAPTER);
     unregisterServerAdapter(PROVIDER_QUOTA_TEST_ADAPTER);
     await tempDb?.cleanup();
   });
@@ -252,6 +264,41 @@ describeEmbeddedPostgres("heartbeat bounded retry scheduling", () => {
     });
   }
 
+
+  it("promotes and starts a due scheduled retry on its own timer instead of waiting for the scheduler tick", async () => {
+    const companyId = randomUUID();
+    const agentId = randomUUID();
+    const sourceRunId = randomUUID();
+    await seedRetryFixture({
+      runId: sourceRunId,
+      companyId,
+      agentId,
+      now: new Date(),
+      errorCode: "omp_stream_interrupted",
+      errorFamily: "transient_upstream",
+      adapterType: RETRY_PROMOTION_TEST_ADAPTER,
+    });
+    const [issue] = await db.insert(issues).values({ companyId, title: "Retry task", status: "in_progress", assigneeAgentId: agentId }).returning();
+    await db.update(heartbeatRuns).set({
+      scopeKind: "issue",
+      issueId: issue.id,
+      contextSnapshot: { issueId: issue.id, wakeReason: "issue_assigned" },
+    }).where(eq(heartbeatRuns.id, sourceRunId));
+    await db.update(issues).set({ executionRunId: sourceRunId, checkoutRunId: sourceRunId }).where(eq(issues.id, issue.id));
+
+    const scheduled = await heartbeat.scheduleBoundedRetry(sourceRunId, { delayMs: 300 });
+    if (scheduled.outcome !== "scheduled") throw new Error("Expected a scheduled retry");
+    expect(scheduled.run.status).toBe("scheduled_retry");
+
+    const deadline = Date.now() + 5_000;
+    let current = await heartbeat.getRun(scheduled.run.id);
+    while (current && Date.now() < deadline && (current.status === "scheduled_retry" || !current.startedAt)) {
+      await new Promise((resolve) => setTimeout(resolve, 25));
+      current = await heartbeat.getRun(scheduled.run.id);
+    }
+    expect(current?.startedAt).toBeTruthy();
+    expect(current!.startedAt!.getTime() - scheduled.dueAt.getTime()).toBeLessThan(2_500);
+  });
 
   it("never schedules invalid provider definitions even when a caller supplies a retry policy", async () => {
     const runId = randomUUID(), companyId = randomUUID(), agentId = randomUUID();

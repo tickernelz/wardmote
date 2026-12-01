@@ -6,6 +6,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest
 import { HttpError } from "../../errors.js";
 import { getEmbeddedPostgresTestSupport, startEmbeddedPostgresTestDatabase } from "../../__tests__/helpers/embedded-postgres.js";
 import { createRunDispatch, type PostCommitEffect } from "../../modules/run-dispatch/index.js";
+import { subscribeCompanyLiveEvents } from "../live-events.js";
 import { evaluateAgentInvokabilityFromDb } from "../agent-invokability.js";
 import * as legacy from "../heartbeat.js";
 import { createHeartbeatRunState, getAdapterSessionCodec } from "./run-state.js";
@@ -194,7 +195,8 @@ describePostgres("heartbeat retry module database wiring", () => {
   function boundRetries() {
     const state = createHeartbeatRunState(db);
     const deps = {
-      ...callbacks(), getRun: state.getRun, getAgent: state.getAgent,
+      ...callbacks(), onScheduledRetryDue: vi.fn<NonNullable<HeartbeatRetryDependencies["onScheduledRetryDue"]>>(),
+      getRun: state.getRun, getAgent: state.getAgent,
       resolveSessionBeforeForWakeup: state.resolveSessionBeforeForWakeup,
       getAgentInvokability: (agent: Agent | null | undefined) => evaluateAgentInvokabilityFromDb(db, agent),
       runDispatch: createRunDispatch(db),
@@ -202,15 +204,18 @@ describePostgres("heartbeat retry module database wiring", () => {
     return { retries: extracted.createHeartbeatRetries(db, deps), deps };
   }
 
-  async function fixture() {
+  async function fixture(failure: { errorCode: string; resultJson: Record<string, unknown> } = {
+    errorCode: "codex_transient_upstream",
+    resultJson: { executionRecovery: { kind: "bootstrap", providerWorkStarted: false } },
+  }) {
     const companyId = randomUUID();
     await db.insert(companies).values({ id: companyId, name: "Retries", issuePrefix: `R${companyId.slice(0, 8)}` });
     const [agent] = await db.insert(agents).values({ companyId, name: "Retry agent", adapterType: "omp_local", status: "active" }).returning();
     const [issue] = await db.insert(issues).values({ companyId, title: "Retry task", status: "in_progress", assigneeAgentId: agent.id }).returning();
     const [run] = await db.insert(heartbeatRuns).values({
       companyId, agentId: agent.id, scopeKind: "issue", issueId: issue.id,
-      status: "failed", errorCode: "codex_transient_upstream", finishedAt: now,
-      resultJson: { executionRecovery: { kind: "bootstrap", providerWorkStarted: false } },
+      status: "failed", errorCode: failure.errorCode, finishedAt: now,
+      resultJson: failure.resultJson,
       contextSnapshot: { issueId: issue.id },
     }).returning();
     await db.update(issues).set({ executionRunId: run.id, checkoutRunId: run.id }).where(eq(issues.id, issue.id));
@@ -247,6 +252,57 @@ describePostgres("heartbeat retry module database wiring", () => {
     expect(await boundRetries().retries.scheduleBoundedRetry(run.id, { now })).toMatchObject({ outcome: "scheduled", run: { id: successor.id }, reusedExisting: true });
     expect(first.deps.appendRunEvent).toHaveBeenCalledTimes(1);
     expect(second.deps.appendRunEvent).toHaveBeenCalledTimes(1);
+  });
+
+  const streamInterruption = {
+    errorCode: "omp_stream_interrupted",
+    resultJson: { executionRecovery: { kind: "bootstrap", providerWorkStarted: false }, errorFamily: "transient_upstream" },
+  };
+
+  it("retries an interrupted upstream stream after five seconds and the next attempt after thirty", async () => {
+    const { run } = await fixture(streamInterruption);
+    const { retries } = boundRetries();
+    const first = await retries.scheduleBoundedRetry(run.id, { now });
+    if (first.outcome !== "scheduled") throw new Error("Expected the first retry");
+    expect(first.dueAt.getTime() - now.getTime()).toBe(5_000);
+    await db.update(heartbeatRuns).set({ status: "failed", errorCode: streamInterruption.errorCode, resultJson: streamInterruption.resultJson, finishedAt: now })
+      .where(eq(heartbeatRuns.id, first.run.id));
+    const second = await retries.scheduleBoundedRetry(first.run.id, { now });
+    if (second.outcome !== "scheduled") throw new Error("Expected the second retry");
+    expect(second.dueAt.getTime() - now.getTime()).toBe(30_000);
+    await db.update(heartbeatRuns).set({ status: "failed", errorCode: streamInterruption.errorCode, resultJson: streamInterruption.resultJson, finishedAt: now })
+      .where(eq(heartbeatRuns.id, second.run.id));
+    expect(await retries.scheduleBoundedRetry(second.run.id, { now })).toMatchObject({ outcome: "retry_exhausted" });
+  });
+
+  it.each([
+    ["omp_transient_upstream", "transient_upstream"],
+    ["omp_provider_quota", "provider_quota"],
+  ])("keeps the thirty second first retry for %s", async (errorCode, errorFamily) => {
+    const { run } = await fixture({ errorCode, resultJson: { executionRecovery: { kind: "bootstrap", providerWorkStarted: false }, errorFamily } });
+    const scheduled = await boundRetries().retries.scheduleBoundedRetry(run.id, { now });
+    if (scheduled.outcome !== "scheduled") throw new Error("Expected a retry");
+    expect(scheduled.dueAt.getTime() - now.getTime()).toBe(30_000);
+  });
+
+  it("announces a scheduled retry and hands its due time to the service only on the real clock", async () => {
+    const { run, agent, companyId } = await fixture(streamInterruption);
+    const events: Array<{ type: string; payload: Record<string, unknown> }> = [];
+    const unsubscribe = subscribeCompanyLiveEvents(companyId, (event) => { events.push({ type: event.type, payload: event.payload as Record<string, unknown> }); });
+    const { retries, deps } = boundRetries();
+    const scheduled = await retries.scheduleBoundedRetryForRun(run, agent);
+    unsubscribe();
+    if (scheduled.outcome !== "scheduled") throw new Error("Expected a retry");
+    expect(events).toContainEqual({ type: "heartbeat.run.status", payload: expect.objectContaining({ runId: scheduled.run.id, status: "scheduled_retry", agentId: agent.id }) });
+    expect(deps.onScheduledRetryDue).toHaveBeenCalledOnce();
+    const [due] = deps.onScheduledRetryDue.mock.calls[0]!;
+    expect(due).toMatchObject({ runId: scheduled.run.id, companyId, agentId: agent.id });
+    expect(due.delayMs).toBeGreaterThan(3_000);
+    expect(due.delayMs).toBeLessThanOrEqual(5_000);
+    const pinned = await fixture(streamInterruption);
+    const fixed = boundRetries();
+    await fixed.retries.scheduleBoundedRetryForRun(pinned.run, pinned.agent, { now });
+    expect(fixed.deps.onScheduledRetryDue).not.toHaveBeenCalled();
   });
 
   it("promotes only due retries and publishes after commit", async () => {

@@ -11,6 +11,20 @@ import {
   planModelFallbackRetry,
 } from "../model-fallback.js";
 import { createRunModelFallback } from "./run-model-fallback.js";
+import {
+  BOUNDED_TRANSIENT_HEARTBEAT_RETRY_DELAYS_MS,
+  BOUNDED_TRANSIENT_HEARTBEAT_RETRY_MAX_ATTEMPTS,
+  quickFirstRetryDelayMs,
+  readHeartbeatRunErrorFamily,
+  readTransientRecoveryContractFromRun,
+} from "./transient-retry.js";
+
+export {
+  BOUNDED_TRANSIENT_HEARTBEAT_RETRY_DELAYS_MS,
+  BOUNDED_TRANSIENT_HEARTBEAT_RETRY_MAX_ATTEMPTS,
+  readHeartbeatRunErrorFamily,
+  readTransientRecoveryContractFromRun,
+};
 import { isHeartbeatRunTerminalStatus } from "./run-lifecycle.js";
 import {
   WORKSPACE_VALIDATION_FAILURE_CODE,
@@ -55,6 +69,8 @@ import {
   notFound,
 } from "../../errors.js";
 import { logger } from "../../middleware/logger.js";
+import { publishLiveEvent } from "../live-events.js";
+import { buildHeartbeatRunStatusLiveEventPayload } from "../heartbeat-run-status-payload.js";
 import { parseObject } from "../../adapters/utils.js";
 import { logActivity } from "../activity-log.js";
 import { readContinuationAttempt } from "../recovery/index.js";
@@ -135,11 +151,8 @@ export interface HeartbeatRetryDependencies {
   ) => Promise<void>;
   getWorktreeExecutionCutoff: () => Promise<Date | null>;
   applyRunDispatchPostCommitEffects: (effects: PostCommitEffect[]) => void;
+  onScheduledRetryDue?: (retry: { runId: string; companyId: string; agentId: string; delayMs: number }) => void;
 }
-
-export const BOUNDED_TRANSIENT_HEARTBEAT_RETRY_DELAYS_MS = [
-  30_000, 30_000,
-] as const;
 
 const BOUNDED_TRANSIENT_HEARTBEAT_RETRY_JITTER_RATIO = 0;
 
@@ -207,9 +220,6 @@ export const ADAPTER_SELF_SIGNALLED_ERROR_CODES: Record<string, true> = {
 export function isTransientWorkspaceGitScanCode(code: string | null | undefined): boolean {
   return code === WORKSPACE_GIT_SCAN_ERROR_CODES.timeout || code === WORKSPACE_GIT_SCAN_ERROR_CODES.saturated;
 }
-
-export const BOUNDED_TRANSIENT_HEARTBEAT_RETRY_MAX_ATTEMPTS =
-  BOUNDED_TRANSIENT_HEARTBEAT_RETRY_DELAYS_MS.length;
 
 const INTERACTION_CONTINUATION_INFRA_MAX_ATTEMPTS = 2;
 
@@ -295,55 +305,6 @@ export function computeWorkspaceBusyRetryDelayMs(
     WORKSPACE_BUSY_RETRY_BASE_DELAY_MS +
     Math.floor(jitter * WORKSPACE_BUSY_RETRY_JITTER_MS)
   );
-}
-
-export function readHeartbeatRunErrorFamily(
-  run: Pick<typeof heartbeatRuns.$inferSelect, "errorCode" | "resultJson">,
-) {
-  const resultJson = parseObject(run.resultJson);
-  const persistedFamily = readNonEmptyString(resultJson.errorFamily);
-  if (persistedFamily) return persistedFamily;
-
-  if (run.errorCode === "provider_quota") {
-    return "provider_quota";
-  }
-  if (
-    run.errorCode === "codex_transient_upstream" ||
-    run.errorCode === "claude_transient_upstream" ||
-    run.errorCode === "codex_harness_crash"
-  ) {
-    return "transient_upstream";
-  }
-  return null;
-}
-
-function readTransientRetryNotBeforeFromRun(
-  run: Pick<typeof heartbeatRuns.$inferSelect, "resultJson">,
-) {
-  const resultJson = parseObject(run.resultJson);
-  const value = resultJson.retryNotBefore ?? resultJson.transientRetryNotBefore;
-  if (!(
-    typeof value === "string" ||
-    typeof value === "number" ||
-    value instanceof Date
-  )) {
-    return null;
-  }
-  const parsed = new Date(value);
-  return Number.isNaN(parsed.getTime()) ? null : parsed;
-}
-
-export function readTransientRecoveryContractFromRun(
-  run: Pick<typeof heartbeatRuns.$inferSelect, "errorCode" | "resultJson">,
-) {
-  const errorFamily = readHeartbeatRunErrorFamily(run);
-  return errorFamily === "transient_upstream" ||
-    errorFamily === "provider_quota"
-    ? {
-        errorFamily,
-        retryNotBefore: readTransientRetryNotBeforeFromRun(run),
-      }
-    : null;
 }
 
 function isSpawnLikeFailureMessage(value: unknown) {
@@ -540,7 +501,11 @@ export function createHeartbeatRetries(db: Db, dependencies: HeartbeatRetryDepen
           ? MODEL_FALLBACK_PRIMARY_RETRY_DELAY_MS
           : MODEL_FALLBACK_STEP_DELAY_MS
         : null;
-    const effectiveDelayMs = opts?.delayMs ?? fallbackDelayMs;
+    const quickRetryDelayMs =
+      retryReason === BOUNDED_TRANSIENT_HEARTBEAT_RETRY_REASON && !modelFallbackPlan
+        ? quickFirstRetryDelayMs(run, nextAttempt)
+        : null;
+    const effectiveDelayMs = opts?.delayMs ?? fallbackDelayMs ?? quickRetryDelayMs;
     const computedBaseSchedule =
       effectiveDelayMs != null
         ? nextAttempt <= maxAttempts
@@ -1463,6 +1428,20 @@ export function createHeartbeatRetries(db: Db, dependencies: HeartbeatRetryDepen
           : {}),
       },
     });
+
+    publishLiveEvent({
+      companyId: retryRun.companyId,
+      type: "heartbeat.run.status",
+      payload: buildHeartbeatRunStatusLiveEventPayload(retryRun),
+    });
+    if (opts?.now === undefined) {
+      dependencies.onScheduledRetryDue?.({
+        runId: retryRun.id,
+        companyId: retryRun.companyId,
+        agentId: retryRun.agentId,
+        delayMs: Math.max(0, dueAt.getTime() - Date.now()),
+      });
+    }
 
     if (retryReason === INTERACTION_CONTINUATION_INFRA_RETRY_REASON) {
       await recordPlanApprovalResumeFailureRetry({

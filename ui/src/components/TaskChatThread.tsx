@@ -6,6 +6,7 @@ import {
 import { hasWorkspaceRestoreFailure } from "@tickernelz/wardmote-shared";
 import { workspaceRestoreMarkerDetail } from "@/lib/workspace-restore-marker";
 import { credentialAccessNotice } from "@/lib/credential-access-notice";
+import { automaticRetryMarker } from "@/lib/task-chat-auto-retry";
 import type { ActivityEvent, IssueQueuedCommentQueue, TaskBrowser } from "@tickernelz/wardmote-shared";
 import { useProjectCreatedItems } from "@/hooks/useProjectCreatedItems";
 import { skillCreatedItems } from "@/components/task-chat/skill-created-items";
@@ -820,12 +821,14 @@ export function TaskChatThread(props: TaskChatThreadProps) {
     for (const run of linkedRuns ?? []) map.set(run.runId, run);
     return map;
   }, [linkedRuns]);
-  const retriedRunIds = useMemo(() => {
-    const ids = new Set<string>();
+  const retrySuccessorByRunId = useMemo(() => {
+    const successors = new Map<string, NonNullable<TaskChatThreadProps["linkedRuns"]>[number]>();
     for (const run of linkedRuns ?? []) {
-      if (run.retryOfRunId) ids.add(run.retryOfRunId);
+      if (!run.retryOfRunId) continue;
+      const latest = successors.get(run.retryOfRunId);
+      if (!latest || toMs(run.createdAt) >= toMs(latest.createdAt)) successors.set(run.retryOfRunId, run);
     }
-    return ids;
+    return successors;
   }, [linkedRuns]);
 
   const statusRelevance = useMemo(
@@ -1755,8 +1758,7 @@ export function TaskChatThread(props: TaskChatThreadProps) {
       if (sourceHasLegacyStop) {
         settledRunIds.add(source.id);
         const code = meta?.errorCode ?? "native_runner_process_exited";
-        const retryFollowsUp = Boolean(meta?.scheduledRetryAt) || retriedRunIds.has(source.id);
-        const retryDetail = retryFollowsUp
+        const retryDetail = retrySuccessorByRunId.has(source.id)
           ? "Retry scheduled automatically."
           : canRetryFailedRun
             ? "You can retry this message now."
@@ -1767,7 +1769,10 @@ export function TaskChatThread(props: TaskChatThreadProps) {
           interaction.sourceRunId === source.id && interactionTargetsPlanRevision(interaction, planDocument),
         )));
         const aiRequest = interactions?.find((interaction) => interaction.kind === "connection_intent" && interaction.payload.purpose === "ai" && interaction.sourceRunId === source.id);
-        const detail = branchUnavailable
+        const automaticRetry = !restoreFailed && !branchUnavailable && !aiRequest && !credentialAccess && source.status !== "cancelled"
+          ? automaticRetryMarker(retrySuccessorByRunId.get(source.id), code)
+          : null;
+        const detail = automaticRetry?.detail ?? (branchUnavailable
           ? "Repair the starting branch below before retrying."
           : restoreFailed
           ? workspaceRestoreMarkerDetail({ result: meta?.resultJson, savedPlan, hasResponse: sourceHasPresentationComment || Boolean(acceptedSummary) })
@@ -1783,9 +1788,9 @@ export function TaskChatThread(props: TaskChatThreadProps) {
             ? `Provider output exceeded the safe limit. ${retryDetail}`
             : code.startsWith("workspace_git_scan_")
             ? `Workspace setup failed before the agent started. ${retryDetail}`
-            : `The run failed (${code}). ${retryDetail}`;
+            : `The run failed (${code}). ${retryDetail}`);
         const id = `${source.id}:failure`;
-        if (!historical) entriesWithFailures.push({
+        if (!historical || automaticRetry) entriesWithFailures.push({
           ms: toMs(meta?.finishedAt ?? meta?.startedAt ?? meta?.createdAt),
           order: 3,
           id,
@@ -1793,9 +1798,9 @@ export function TaskChatThread(props: TaskChatThreadProps) {
             id,
             kind: "marker",
             variant: "interrupted",
-            label: branchUnavailable ? "Starting branch unavailable" : restoreFailed ? "Workspace restore failed" : aiRequest?.status === "pending" ? "AI connection needed" : source.status === "cancelled" ? (meta?.startedAt ? "Stopped" : "Couldn't start") : "Run failed",
+            label: automaticRetry?.label ?? (branchUnavailable ? "Starting branch unavailable" : restoreFailed ? "Workspace restore failed" : aiRequest?.status === "pending" ? "AI connection needed" : source.status === "cancelled" ? (meta?.startedAt ? "Stopped" : "Couldn't start") : "Run failed"),
             runId: source.status === "cancelled" ? undefined : source.id,
-            ...(branchUnavailable || aiRequest?.status === "pending" ? { retryable: false } : {}),
+            ...(branchUnavailable || aiRequest?.status === "pending" || automaticRetry ? { retryable: false } : {}),
             ...(restoreFailed ? {
               retryable: meta?.resultJson?.workspaceRestoreFailure !== "restore_unsafe_archive",
               collapsible: true,
@@ -1807,7 +1812,7 @@ export function TaskChatThread(props: TaskChatThreadProps) {
               retryable: false,
               runHref: `/agents/${encodeURIComponent(meta?.agentId ?? "")}/runs/${encodeURIComponent(source.id)}`,
             } : {}),
-            tone: source.status === "cancelled" || aiRequest?.status === "pending" ? "neutral" : "error",
+            tone: source.status === "cancelled" || aiRequest?.status === "pending" || automaticRetry ? "neutral" : "error",
             detail,
           },
         });
@@ -2198,7 +2203,7 @@ export function TaskChatThread(props: TaskChatThreadProps) {
     liveRun,
     transcriptByRun,
     linkedRunMetaById,
-    retriedRunIds,
+    retrySuccessorByRunId,
     lastCommentIdByRun,
     comments,
     projectedComments,

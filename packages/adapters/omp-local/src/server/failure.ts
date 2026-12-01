@@ -2,6 +2,8 @@ import type { AdapterExecutionResult } from "@tickernelz/wardmote-adapter-utils"
 
 type AdapterExecutionErrorFamily = NonNullable<AdapterExecutionResult["errorFamily"]>;
 
+export const OMP_STREAM_INTERRUPTED_ERROR_CODE = "omp_stream_interrupted";
+
 export interface OmpFailureClassification {
   errorCode: string | null;
   errorFamily: AdapterExecutionErrorFamily | null;
@@ -9,6 +11,7 @@ export interface OmpFailureClassification {
 }
 
 const QUOTA_RE = /\b(rate[_ -]?limit|quota|too many requests|429|usage limit|insufficient[_ -]?quota|credit balance|out of credits|insufficient (?:credit|balance|funds)|credit insufficient)\b/i;
+const STREAM_INTERRUPTED_RE = /\bresponse stream (?:was interrupted|ended before completion)\b/i;
 const TRANSIENT_RE = /\b(overloaded|server error|internal error|service unavailable|bad gateway|gateway timeout|50[0234]|econnreset|etimedout|econnrefused|enotfound|socket hang up|stream (?:closed|error)|temporarily unavailable)\b/i;
 const REFUSAL_RE = /\b(refus(?:al|ed)|cannot assist|can't assist|content policy|safety (?:policy|filter)|blocked by (?:the )?provider)\b/i;
 const REFRESH_REUSED_RE = /\brefresh token (?:was )?(?:already used|reused|rotation)\b/i;
@@ -133,6 +136,9 @@ export function classifyOmpFailure(input: {
   }
   if (TRANSIENT_RE.test(text)) {
     return { errorCode: "omp_transient_upstream", errorFamily: "transient_upstream", retryNotBefore: retryNotBefore(text) };
+  }
+  if (STREAM_INTERRUPTED_RE.test(text)) {
+    return { errorCode: OMP_STREAM_INTERRUPTED_ERROR_CODE, errorFamily: "transient_upstream", retryNotBefore: null };
   }
   if (AGENT_START_POLICY_CHANGED_RE.test(text)) {
     return { errorCode: "omp_agent_start_policy_changed", errorFamily: "transient_upstream", retryNotBefore: null };

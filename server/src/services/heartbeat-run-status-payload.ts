@@ -1,5 +1,6 @@
 import type { heartbeatRuns } from "@tickernelz/wardmote-db";
 import { buildHeartbeatRunIssueComment } from "./heartbeat-run-summary.js";
+import { expectsAutomaticTransientUpstreamRetry } from "./heartbeat/transient-retry.js";
 
 export function buildHeartbeatRunStatusLiveEventPayload(
   run: Pick<
@@ -15,7 +16,7 @@ export function buildHeartbeatRunStatusLiveEventPayload(
     | "finishedAt"
     | "resultJson"
   > &
-    Partial<Pick<typeof heartbeatRuns.$inferSelect, "contextSnapshot">>,
+    Partial<Pick<typeof heartbeatRuns.$inferSelect, "contextSnapshot" | "scheduledRetryAttempt" | "scheduledRetryReason">>,
 ) {
   return {
     runId: run.id,
@@ -28,6 +29,7 @@ export function buildHeartbeatRunStatusLiveEventPayload(
     triggerDetail: run.triggerDetail,
     error: run.error ?? null,
     errorCode: run.errorCode ?? null,
+    autoRetryExpected: expectsAutomaticTransientUpstreamRetry(run),
     contextSource:
       typeof run.contextSnapshot?.source === "string" &&
       run.contextSnapshot.source.trim()

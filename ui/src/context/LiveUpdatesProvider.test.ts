@@ -1364,6 +1364,22 @@ describe("LiveUpdatesProvider run lifecycle toasts", () => {
     }, () => "Assistant")).toBeNull();
   });
 
+  it("does not toast a failed run that Wardmote retries on its own", () => {
+    expect(__liveUpdatesTestUtils.buildRunStatusToast({
+      runId: "stream-run", agentId: "agent-1", status: "failed",
+      errorCode: "omp_stream_interrupted", error: "Upstream response stream was interrupted",
+      autoRetryExpected: true,
+    }, () => "Yanto")).toBeNull();
+  });
+
+  it.each([false, undefined])("still toasts a failed run when no automatic retry is expected (%s)", (autoRetryExpected) => {
+    expect(__liveUpdatesTestUtils.buildRunStatusToast({
+      runId: "stream-run", agentId: "agent-1", status: "failed",
+      errorCode: "omp_stream_interrupted", error: "Upstream response stream was interrupted",
+      autoRetryExpected,
+    }, () => "Yanto")).toMatchObject({ title: "Yanto run failed", tone: "error" });
+  });
+
   it("still builds failure toasts for agent errors and failed runs", () => {
     const queryClient = {
       getQueryCache: () => new QueryCache(),

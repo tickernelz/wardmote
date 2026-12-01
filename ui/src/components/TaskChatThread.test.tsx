@@ -2787,6 +2787,80 @@ describe("TaskChatThread runtime transcript selection", () => {
     expect(container.textContent).not.toContain("Your message is preserved.");
   });
 
+  describe("automatic retry of a failed run", () => {
+    const run = {
+      runtimeMode: "legacy" as const,
+      adapterType: "omp_local",
+      agentId: "agent-1",
+      agentName: "Yanto",
+    };
+    const failed = {
+      ...run,
+      runId: "stream-failure",
+      status: "failed",
+      errorCode: "omp_stream_interrupted",
+      createdAt: "2026-12-01T06:35:42.000Z",
+      startedAt: "2026-12-01T06:35:42.000Z",
+      finishedAt: "2026-12-01T06:38:42.000Z",
+    };
+    const retry = {
+      ...run,
+      runId: "stream-retry",
+      retryOfRunId: "stream-failure",
+      scheduledRetryAt: "2026-12-01T06:38:47.000Z",
+      createdAt: "2026-12-01T06:38:42.400Z",
+      startedAt: null,
+    };
+    const tryAgain = '[data-testid="task-chat-run-failed-try-again"]';
+
+    function renderThread(linkedRuns: ComponentProps<typeof TaskChatThread>["linkedRuns"]) {
+      render(
+        <TaskChatThread
+          comments={[]}
+          onAdd={async () => {}}
+          issueStatus="in_progress"
+          onRetryFailedRun={vi.fn()}
+          linkedRuns={linkedRuns}
+        />,
+      );
+    }
+
+    it.each(["scheduled_retry", "queued", "running"])(
+      "shows one quiet line and no Try again while the retry is %s",
+      (status) => {
+        renderThread([failed, { ...retry, status }]);
+        expect(container.textContent).toContain("Retrying automatically.");
+        expect(container.textContent).not.toContain("You can retry this message now.");
+        expect(container.textContent).not.toContain("Run failed");
+        expect(container.querySelector(tryAgain)).toBeNull();
+      },
+    );
+
+    it("keeps the quiet line once the automatic retry succeeded", () => {
+      renderThread([failed, { ...retry, status: "succeeded", startedAt: "2026-12-01T06:39:50.000Z", finishedAt: "2026-12-01T06:41:56.000Z" }]);
+      expect(container.textContent).toContain("the automatic retry succeeded");
+      expect(container.textContent).not.toContain("Run failed");
+      expect(container.querySelector(tryAgain)).toBeNull();
+    });
+
+    it("shows the full banner with Try again once the retries are exhausted", () => {
+      renderThread([
+        failed,
+        {
+          ...retry,
+          status: "failed",
+          errorCode: "omp_stream_interrupted",
+          startedAt: "2026-12-01T06:38:50.000Z",
+          finishedAt: "2026-12-01T06:39:20.000Z",
+        },
+      ]);
+      expect(container.textContent).toContain("The automatic retry did not finish");
+      expect(container.textContent).toContain("The run failed (omp_stream_interrupted). You can retry this message now.");
+      expect(container.textContent).not.toContain("Retry scheduled automatically.");
+      expect(container.querySelectorAll(tryAgain)).toHaveLength(1);
+    });
+  });
+
   it.each(["active execution", "pending decision", "recovery hold"].flatMap(
     (gate) => [false, true].map((hasTranscript) => ({ gate, hasTranscript })),
   ))(

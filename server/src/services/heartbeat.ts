@@ -65,6 +65,7 @@ import {
   PROCESS_LOSS_RETRY_REASON,
   processLossRetryBudgetSpent,
 } from "./heartbeat/retries.js";
+import { createDueScheduledRetryPromoter } from "./heartbeat/transient-retry.js";
 export {
   BOUNDED_TRANSIENT_HEARTBEAT_RETRY_DELAYS_MS,
   WORKSPACE_BUSY_RETRY_WAKE_REASON,
@@ -1260,6 +1261,17 @@ export function heartbeatService(
         eq(agentWakeupRequests.status, "deferred_issue_execution"),
       ));
   }
+  const armDueScheduledRetryPromotion = createDueScheduledRetryPromoter({
+    isShuttingDown: () => shutdownInProgress,
+    promote: (retry) => runDispatch.promoteScheduledRetry({ ...retry, now: new Date() }),
+    afterPromoted: async (retry, effects) => {
+      applyRunDispatchPostCommitEffects(effects);
+      await startNextQueuedRunForAgent(retry.agentId);
+    },
+    onError: (err, retry) => {
+      logger.warn({ err, runId: retry.runId }, "timed promotion of a due scheduled retry failed; the scheduler tick will retry it");
+    },
+  });
   const {
     scheduleBoundedRetryForRun,
     timerClaimWasFirstHeartbeat,
@@ -1288,6 +1300,7 @@ export function heartbeatService(
     finalizeAgentStatus,
     getWorktreeExecutionCutoff,
     applyRunDispatchPostCommitEffects,
+    onScheduledRetryDue: armDueScheduledRetryPromotion,
   });
 
   const {

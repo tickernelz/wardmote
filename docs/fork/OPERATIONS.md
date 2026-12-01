@@ -878,6 +878,46 @@ single-agent and batch writes both validate it. Design notes:
   When every model has failed and the run gives up, a `model.fallback_exhausted`
   event raises a Decisions item that clears once the agent has a successful run.
 
+## Automatic retry of interrupted upstream streams (`omp_local`)
+
+A run that fails with `Upstream response stream was interrupted` or `Upstream
+response stream ended before completion` is classified `omp_stream_interrupted`,
+error family `transient_upstream`. A quota or rate-limit message in the same text
+still wins (`provider_quota`), and every failure text that matched before keeps its
+code (`omp_transient_upstream` for 5xx, `ECONNRESET`, `upstream stream error` and
+the rest).
+
+- Budget: two automatic retries per failure chain, as for every transient failure.
+  The first retry of an interrupted stream is due 5 s after the failure
+  (`MODEL_FALLBACK_PRIMARY_RETRY_DELAY_MS`, the delay the primary-model retry
+  already used), the second 30 s. Every other transient failure keeps 30 s then
+  30 s, and a quota failure keeps the provider's retry-after, so no provider that
+  is answering 429 receives an earlier request.
+- A retry is promoted by a timer armed when it is scheduled (only for retries due
+  within 2 min), which also starts the agent's queue. Before this change a due
+  retry waited for the 30 s scheduler tick and then for the queue sweep that
+  follows it. The tick stays the backstop for retries that were scheduled before a
+  restart. Measured on this instance, 45 transient retries (`scheduled_retry_reason
+  = transient_failure`, last 300 runs per agent): start minus due time was
+  1 s minimum, 23 s median, 30 s at the 90th percentile and 38 s at most, so a 30 s
+  retry began 31-68 s after the failure. With the timer, 12 retries on an embedded
+  database started 21-40 ms after their due time (median 32.5 ms).
+- Scheduling a retry publishes `heartbeat.run.status` for the new run with status
+  `scheduled_retry`, so open task pages learn about it at once instead of at the
+  next poll. The status event of the failed run carries `autoRetryExpected`: true
+  when the failure is `transient_upstream` and the retry budget is not spent. The
+  UI shows no "run failed" toast for such a run.
+- Task chat: while a retry made by Wardmote is scheduled, queued or running, the
+  failed run is a single neutral line ("Retrying automatically.") with no Try
+  again button, and after the retry succeeded the line says so. When the retries
+  are spent, the last failed run keeps the full banner with Try again.
+- Failures left unclassified: `OMP exited with code 1.` (13 runs among the last
+  300 per agent) has empty stderr and no parsed error in every sampled run. The
+  runs cluster at the same minute across unrelated agents and providers
+  (2026-10-14 02:48, 2026-11-28 04:30, 2026-11-30 16:07-16:09), which points to the
+  host or a restart killing the children, not to a provider stream. They stay
+  `omp_exit_1`.
+
 ## Security: emptying allowedHostnames does not lock out the public host
 
 `auth.publicBaseUrl` is always folded into the hostname allow-list (`server/src/config.ts`), so `https://paperclip.zhafron.my.id` stays reachable even when `server.allowedHostnames` is empty. On 2026-09-24 a sign-up POST through the tunnel succeeded with `auth.disableSignUp=false` and `allowedHostnames=[]` for exactly this reason. Separately, the guard used to trust a client-supplied `X-Forwarded-Host`; that is fixed, and the header is now honoured only when `TRUST_PROXY` declares the peer trusted.

@@ -36,6 +36,27 @@ describe("classifyOmpFailure", () => {
     });
   });
 
+  it.each([
+    "Upstream response stream was interrupted",
+    "Upstream response stream ended before completion",
+  ])("classifies %s as an interrupted stream that retries quickly", (message) => {
+    expect(classify(message)).toEqual({
+      errorCode: "omp_stream_interrupted",
+      errorFamily: "transient_upstream",
+      retryNotBefore: null,
+    });
+  });
+
+  it("keeps the existing transient upstream code for failures that already matched", () => {
+    expect(classify("upstream stream error")).toMatchObject({ errorCode: "omp_transient_upstream", errorFamily: "transient_upstream" });
+    expect(classify("503 No available accounts: no available accounts (type=api_error)")).toMatchObject({ errorCode: "omp_transient_upstream" });
+    expect(classify("ECONNRESET: The socket connection was closed unexpectedly.")).toMatchObject({ errorCode: "omp_transient_upstream" });
+  });
+
+  it("lets a quota message win over an interrupted stream", () => {
+    expect(classify("429 rate limit: Upstream response stream was interrupted").errorFamily).toBe("provider_quota");
+  });
+
   it("classifies a provider 4xx invalid_request_error as a rejected request", () => {
     expect(
       classify(
