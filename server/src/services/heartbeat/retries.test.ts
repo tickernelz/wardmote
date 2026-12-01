@@ -11,6 +11,7 @@ import { evaluateAgentInvokabilityFromDb } from "../agent-invokability.js";
 import * as legacy from "../heartbeat.js";
 import { createHeartbeatRunState, getAdapterSessionCodec } from "./run-state.js";
 import * as extracted from "./retries.js";
+import { expectsAutomaticTransientUpstreamRetry } from "./transient-retry.js";
 import type { HeartbeatRetryDependencies } from "./retries.js";
 
 type Run = typeof heartbeatRuns.$inferSelect;
@@ -303,6 +304,97 @@ describePostgres("heartbeat retry module database wiring", () => {
     const fixed = boundRetries();
     await fixed.retries.scheduleBoundedRetryForRun(pinned.run, pinned.agent, { now });
     expect(fixed.deps.onScheduledRetryDue).not.toHaveBeenCalled();
+  });
+
+  async function runStatusEvents(companyId: string, act: () => Promise<unknown>) {
+    const events: Array<Record<string, unknown>> = [];
+    const unsubscribe = subscribeCompanyLiveEvents(companyId, (event) => {
+      if (event.type === "heartbeat.run.status") events.push(event.payload as Record<string, unknown>);
+    });
+    try { await act(); } finally { unsubscribe(); }
+    return events;
+  }
+
+  async function exhaustFallbackChain(seeded: Awaited<ReturnType<typeof fixture>>) {
+    const { run, agent, issue } = seeded;
+    await db.update(agents).set({ adapterConfig: { model: "primary", fallbackModels: ["backup"] } }).where(eq(agents.id, agent.id));
+    await db.update(heartbeatRuns).set({
+      contextSnapshot: {
+        issueId: issue.id,
+        wardmotePrimaryModel: "primary",
+        wardmoteModelFallback: { activeModel: "backup" },
+        wardmoteModelAttempts: { primary: 2 },
+        wardmoteModelAttemptBudget: 3,
+      },
+    }).where(eq(heartbeatRuns.id, run.id));
+    const [freshRun] = await db.select().from(heartbeatRuns).where(eq(heartbeatRuns.id, run.id));
+    const [freshAgent] = await db.select().from(agents).where(eq(agents.id, agent.id));
+    return { run: freshRun!, agent: freshAgent! };
+  }
+
+  async function holdForCompletionOutbox(seeded: Awaited<ReturnType<typeof fixture>>) {
+    const { run, issue } = seeded;
+    await db.update(heartbeatRuns).set({ contextSnapshot: { issueId: issue.id, chatCompletionDeliveryIds: ["delivery"] } })
+      .where(eq(heartbeatRuns.id, run.id));
+    const [freshRun] = await db.select().from(heartbeatRuns).where(eq(heartbeatRuns.id, run.id));
+    return freshRun!;
+  }
+
+  it("withdraws the retry expectation of a failed run whose fallback chain is spent", async () => {
+    const seeded = await fixture(streamInterruption);
+    const { run, agent } = await exhaustFallbackChain(seeded);
+    expect(expectsAutomaticTransientUpstreamRetry(run)).toBe(true);
+    const { retries } = boundRetries();
+    let outcome: unknown;
+    const events = await runStatusEvents(seeded.companyId, async () => { outcome = await retries.scheduleBoundedRetryForRun(run, agent, { now }); });
+    expect(outcome).toMatchObject({ outcome: "retry_exhausted" });
+    expect(events).toEqual([expect.objectContaining({ runId: run.id, status: "failed", autoRetryExpected: false, errorCode: "omp_stream_interrupted" })]);
+  });
+
+  it("withdraws the retry expectation of a failed run that the completion outbox keeps", async () => {
+    const seeded = await fixture(streamInterruption);
+    const run = await holdForCompletionOutbox(seeded);
+    expect(expectsAutomaticTransientUpstreamRetry(run)).toBe(true);
+    const { retries } = boundRetries();
+    let outcome: unknown;
+    const events = await runStatusEvents(seeded.companyId, async () => { outcome = await retries.scheduleBoundedRetryForRun(run, seeded.agent, { now }); });
+    expect(outcome).toMatchObject({ outcome: "not_scheduled", errorCode: "chat_completion_outbox_owns_retry" });
+    expect(events).toEqual([expect.objectContaining({ runId: run.id, status: "failed", autoRetryExpected: false })]);
+  });
+
+  it("withdraws the expectation of a refused run only once", async () => {
+    const seeded = await fixture(streamInterruption);
+    const run = await holdForCompletionOutbox(seeded);
+    const { retries } = boundRetries();
+    const events = await runStatusEvents(seeded.companyId, async () => {
+      await retries.scheduleBoundedRetryForRun(run, seeded.agent, { now });
+      await retries.scheduleBoundedRetryForRun(run, seeded.agent, { now });
+    });
+    expect(events).toHaveLength(1);
+  });
+
+  it("leaves the expectation alone when the retry is scheduled", async () => {
+    const seeded = await fixture(streamInterruption);
+    const { retries } = boundRetries();
+    const events = await runStatusEvents(seeded.companyId, () => retries.scheduleBoundedRetryForRun(seeded.run, seeded.agent, { now }));
+    expect(events.map((event) => event.status)).toEqual(["scheduled_retry"]);
+  });
+
+  it("stays silent when no retry was ever expected for the refused run", async () => {
+    const seeded = await fixture({ errorCode: "omp_exit_1", resultJson: { executionRecovery: { kind: "bootstrap", providerWorkStarted: false } } });
+    const run = await holdForCompletionOutbox(seeded);
+    expect(expectsAutomaticTransientUpstreamRetry(run)).toBe(false);
+    const { retries } = boundRetries();
+    const events = await runStatusEvents(seeded.companyId, () => retries.scheduleBoundedRetryForRun(run, seeded.agent, { now }));
+    expect(events).toEqual([]);
+  });
+
+  it("stays silent when a different retry lane refuses the run", async () => {
+    const seeded = await fixture(streamInterruption);
+    const run = await holdForCompletionOutbox(seeded);
+    const { retries } = boundRetries();
+    const events = await runStatusEvents(seeded.companyId, () => retries.scheduleBoundedRetryForRun(run, seeded.agent, { now, retryReason: extracted.PROCESS_LOSS_RETRY_REASON }));
+    expect(events).toEqual([]);
   });
 
   it("promotes only due retries and publishes after commit", async () => {

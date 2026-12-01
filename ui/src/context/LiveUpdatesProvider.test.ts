@@ -1380,6 +1380,52 @@ describe("LiveUpdatesProvider run lifecycle toasts", () => {
     }, () => "Yanto")).toMatchObject({ title: "Yanto run failed", tone: "error" });
   });
 
+  describe("failed run whose automatic retry is withdrawn", () => {
+    const companyId = "company-1";
+    const failed = { runId: "stream-run", agentId: "agent-1", status: "failed", errorCode: "omp_stream_interrupted", error: "Upstream response stream was interrupted", finishedAt: "2026-12-01T10:00:00.000Z" };
+
+    function deliver(pushToast: (toast: unknown) => string | null, gate: { cooldownHits: Map<string, number[]>; suppressUntil: number; observedRunOutcomes: Set<string> }, payload: Record<string, unknown>) {
+      __liveUpdatesTestUtils.handleLiveEvent(
+        new QueryClient(),
+        companyId,
+        "/PAP/dashboard",
+        { id: 1, companyId, type: "heartbeat.run.status", createdAt: "2026-12-01T10:00:01.000Z", payload } as never,
+        pushToast as never,
+        gate,
+        { userId: "user-1", agentId: null },
+      );
+    }
+
+    const freshGate = () => ({ cooldownHits: new Map<string, number[]>(), suppressUntil: 0, observedRunOutcomes: new Set<string>() });
+
+    it("toasts when the server withdraws the expected retry after announcing it", () => {
+      const pushToast = vi.fn(() => "toast");
+      const gate = freshGate();
+      deliver(pushToast, gate, { ...failed, autoRetryExpected: true });
+      expect(pushToast).not.toHaveBeenCalled();
+      deliver(pushToast, gate, { ...failed, autoRetryExpected: false });
+      expect(pushToast).toHaveBeenCalledTimes(1);
+      expect(pushToast).toHaveBeenCalledWith(expect.objectContaining({ title: "Agent run failed", tone: "error" }));
+    });
+
+    it("stays silent while the expected retry stands", () => {
+      const pushToast = vi.fn(() => "toast");
+      const gate = freshGate();
+      deliver(pushToast, gate, { ...failed, autoRetryExpected: true });
+      deliver(pushToast, gate, { ...failed, autoRetryExpected: true });
+      expect(pushToast).not.toHaveBeenCalled();
+    });
+
+    it("toasts a repeated withdrawal once", () => {
+      const pushToast = vi.fn(() => "toast");
+      const gate = freshGate();
+      deliver(pushToast, gate, { ...failed, autoRetryExpected: true });
+      deliver(pushToast, gate, { ...failed, autoRetryExpected: false });
+      deliver(pushToast, gate, { ...failed, autoRetryExpected: false });
+      expect(pushToast).toHaveBeenCalledTimes(1);
+    });
+  });
+
   it("still builds failure toasts for agent errors and failed runs", () => {
     const queryClient = {
       getQueryCache: () => new QueryCache(),

@@ -14,6 +14,7 @@ import { createRunModelFallback } from "./run-model-fallback.js";
 import {
   BOUNDED_TRANSIENT_HEARTBEAT_RETRY_DELAYS_MS,
   BOUNDED_TRANSIENT_HEARTBEAT_RETRY_MAX_ATTEMPTS,
+  expectsAutomaticTransientUpstreamRetry,
   quickFirstRetryDelayMs,
   readHeartbeatRunErrorFamily,
   readTransientRecoveryContractFromRun,
@@ -70,7 +71,10 @@ import {
 } from "../../errors.js";
 import { logger } from "../../middleware/logger.js";
 import { publishLiveEvent } from "../live-events.js";
-import { buildHeartbeatRunStatusLiveEventPayload } from "../heartbeat-run-status-payload.js";
+import {
+  buildAutoRetryWithdrawnRunStatusLiveEventPayload,
+  buildHeartbeatRunStatusLiveEventPayload,
+} from "../heartbeat-run-status-payload.js";
 import { parseObject } from "../../adapters/utils.js";
 import { logActivity } from "../activity-log.js";
 import { readContinuationAttempt } from "../recovery/index.js";
@@ -157,6 +161,17 @@ export interface HeartbeatRetryDependencies {
 const BOUNDED_TRANSIENT_HEARTBEAT_RETRY_JITTER_RATIO = 0;
 
 const BOUNDED_TRANSIENT_HEARTBEAT_RETRY_REASON = "transient_failure";
+
+const WITHDRAWN_AUTO_RETRY_MEMORY = 512;
+
+interface BoundedRetryOptions {
+  now?: Date;
+  random?: () => number;
+  retryReason?: string;
+  wakeReason?: string;
+  maxAttempts?: number;
+  delayMs?: number;
+}
 
 const BOUNDED_TRANSIENT_HEARTBEAT_RETRY_WAKE_REASON = "transient_failure_retry";
 
@@ -415,6 +430,7 @@ export function createHeartbeatRetries(db: Db, dependencies: HeartbeatRetryDepen
     applyRunDispatchPostCommitEffects,
   } = dependencies;
   const runModelFallback = createRunModelFallback({ db, appendRunEvent });
+  const withdrawnAutoRetryRunIds = new Set<string>();
 
   async function releaseExecutionLockForBlockedDependencies(
     run: typeof heartbeatRuns.$inferSelect,
@@ -441,14 +457,32 @@ export function createHeartbeatRetries(db: Db, dependencies: HeartbeatRetryDepen
   async function scheduleBoundedRetryForRun(
     run: typeof heartbeatRuns.$inferSelect,
     agent: typeof agents.$inferSelect,
-    opts?: {
-      now?: Date;
-      random?: () => number;
-      retryReason?: string;
-      wakeReason?: string;
-      maxAttempts?: number;
-      delayMs?: number;
-    },
+    opts?: BoundedRetryOptions,
+  ) {
+    const result = await attemptBoundedRetryForRun(run, agent, opts);
+    if (
+      result.outcome !== "scheduled" &&
+      (opts?.retryReason ?? BOUNDED_TRANSIENT_HEARTBEAT_RETRY_REASON) === BOUNDED_TRANSIENT_HEARTBEAT_RETRY_REASON &&
+      expectsAutomaticTransientUpstreamRetry(run) &&
+      !withdrawnAutoRetryRunIds.has(run.id)
+    ) {
+      withdrawnAutoRetryRunIds.add(run.id);
+      if (withdrawnAutoRetryRunIds.size > WITHDRAWN_AUTO_RETRY_MEMORY) {
+        withdrawnAutoRetryRunIds.delete(withdrawnAutoRetryRunIds.values().next().value!);
+      }
+      publishLiveEvent({
+        companyId: run.companyId,
+        type: "heartbeat.run.status",
+        payload: buildAutoRetryWithdrawnRunStatusLiveEventPayload(run),
+      });
+    }
+    return result;
+  }
+
+  async function attemptBoundedRetryForRun(
+    run: typeof heartbeatRuns.$inferSelect,
+    agent: typeof agents.$inferSelect,
+    opts?: BoundedRetryOptions,
   ) {
     if (parseObject(agent.adapterConfig).provider === "openai_dot"
         || parseObject(parseObject(parseObject(run.runnerProfileJson).nativeExecutionInput).provider).kind === "openai_dot") {

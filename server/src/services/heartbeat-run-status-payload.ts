@@ -2,22 +2,22 @@ import type { heartbeatRuns } from "@tickernelz/wardmote-db";
 import { buildHeartbeatRunIssueComment } from "./heartbeat-run-summary.js";
 import { expectsAutomaticTransientUpstreamRetry } from "./heartbeat/transient-retry.js";
 
-export function buildHeartbeatRunStatusLiveEventPayload(
-  run: Pick<
-    typeof heartbeatRuns.$inferSelect,
-    | "id"
-    | "agentId"
-    | "status"
-    | "invocationSource"
-    | "triggerDetail"
-    | "error"
-    | "errorCode"
-    | "startedAt"
-    | "finishedAt"
-    | "resultJson"
-  > &
-    Partial<Pick<typeof heartbeatRuns.$inferSelect, "contextSnapshot" | "scheduledRetryAttempt" | "scheduledRetryReason">>,
-) {
+type HeartbeatRunStatusPayloadRun = Pick<
+  typeof heartbeatRuns.$inferSelect,
+  | "id"
+  | "agentId"
+  | "status"
+  | "invocationSource"
+  | "triggerDetail"
+  | "error"
+  | "errorCode"
+  | "startedAt"
+  | "finishedAt"
+  | "resultJson"
+> &
+  Partial<Pick<typeof heartbeatRuns.$inferSelect, "contextSnapshot" | "scheduledRetryAttempt" | "scheduledRetryReason">>;
+
+export function buildHeartbeatRunStatusLiveEventPayload(run: HeartbeatRunStatusPayloadRun) {
   return {
     runId: run.id,
     agentId: run.agentId,
@@ -47,4 +47,8 @@ export function buildHeartbeatRunStatusLiveEventPayload(
       ? buildHeartbeatRunIssueComment(run.resultJson ?? {})
       : null,
   };
+}
+
+export function buildAutoRetryWithdrawnRunStatusLiveEventPayload(run: HeartbeatRunStatusPayloadRun) {
+  return { ...buildHeartbeatRunStatusLiveEventPayload(run), autoRetryExpected: false };
 }

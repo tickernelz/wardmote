@@ -1174,6 +1174,10 @@ function buildAgentStatusToast(
   };
 }
 
+function isFailedRunAwaitingAutomaticRetry(payload: Record<string, unknown>): boolean {
+  return readString(payload.status) === "failed" && payload.autoRetryExpected === true;
+}
+
 function buildRunStatusToast(
   payload: Record<string, unknown>,
   nameOf: (id: string) => string | null,
@@ -1189,7 +1193,7 @@ function buildRunStatusToast(
   // Interrupt is an intentional conversation control. Its caller gives
   // feedback; the terminal event must not announce a cancelled/failed run.
   if (errorCode === "operator_interrupted") return null;
-  if (status === "failed" && payload.autoRetryExpected === true) return null;
+  if (isFailedRunAwaitingAutomaticRetry(payload)) return null;
   // Workspace contention is ordinary scheduling, not a failed user action.
   if (errorCode === "workspace_busy") return null;
   const contextSource = readString(payload.contextSource);
@@ -1790,6 +1794,7 @@ function observeRunOutcome(gate: ToastGate, event: LiveEvent): boolean {
   const runId = readString(payload.runId);
   const status = readString(payload.status);
   if (!runId || !status || !TERMINAL_RUN_STATUSES.has(status)) return false;
+  if (isFailedRunAwaitingAutomaticRetry(payload)) return false;
   const key = `${event.companyId}:${runId}:${status}`;
   const observed = gate.observedRunOutcomes.has(key);
   // Refresh insertion order so repeated deliveries stay remembered even in a
