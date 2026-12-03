@@ -1,4 +1,4 @@
-import { readThreadScrollAnchor, threadScrollAnchorDelta, type ThreadScrollAnchor } from "./scroll-anchor";
+import { readThreadScrollAnchor, threadScrollAnchorShift, type ThreadScrollAnchor } from "./scroll-anchor";
 import { useEffect, useLayoutEffect, useRef } from "react";
 import { useTaskChatScrollNavigation } from "./scroll-navigation";
 
@@ -46,12 +46,13 @@ export function useWindowAutoFollow(contentKey: unknown, enabled: boolean): void
     if (initialPositionApplied.current) navigation.remember(window.scrollY, anchorRef.current);
   };
   const reconcile = () => {
+    if (pinnedRef.current && window.scrollY < lastScrollYRef.current - 1 && !windowPinned()) pinnedRef.current = false;
     if (pinnedRef.current) scrollWindowToBottom();
     else {
       const root = document.querySelector('[data-testid="task-chat-thread"]');
       if (root) {
-        const delta = threadScrollAnchorDelta(root, anchorRef.current, 0);
-        if (delta) window.scrollTo({ top: window.scrollY + delta, behavior: "auto" });
+        const shift = threadScrollAnchorShift(root, anchorRef.current, 0, window.scrollY - lastScrollYRef.current);
+        if (Math.abs(shift) >= 1) window.scrollTo({ top: window.scrollY + shift, behavior: "auto" });
       }
     }
     rememberAnchor();
