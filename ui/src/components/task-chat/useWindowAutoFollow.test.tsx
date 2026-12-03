@@ -180,6 +180,45 @@ describe("useWindowAutoFollow", () => {
     expect(scrollToCalls).toHaveLength(0);
   });
 
+  it("keeps a touch scroll the browser has not reported yet while content streams below", async () => {
+    let shiftAbove = 0;
+    function Rows({ contentKey }: { contentKey: number }) {
+      useWindowAutoFollow(contentKey, true);
+      return <div data-testid="task-chat-thread">{[100, 500, 900].map((top, index) => (
+        <div key={index} data-thread-anchor={`row-${index}`} ref={(node) => {
+          if (node) node.getBoundingClientRect = () => ({ top: top + shiftAbove - window.scrollY, bottom: top + shiftAbove + 300 - window.scrollY, height: 300 } as DOMRect);
+        }}>Row {index}</div>
+      ))}</div>;
+    }
+    const renderRows = (contentKey: number) => flushSync(() => root.render(<Rows contentKey={contentKey} />));
+    renderRows(0);
+    await flushRaf();
+    await scrollWindowTo(300);
+    scrollToCalls = [];
+
+    setWindowScrollY(260);
+    renderRows(1);
+    expect(scrollToCalls).toEqual([]);
+    expect(window.scrollY).toBe(260);
+
+    shiftAbove = 50;
+    renderRows(2);
+    expect(scrollToCalls).toEqual([310]);
+  });
+
+  it("lets an upward drag that has not fired a scroll event win over streaming growth", async () => {
+    render(0);
+    await flushRaf();
+    await scrollWindowTo(1200);
+    scrollToCalls = [];
+
+    setWindowScrollY(1000);
+    render(1);
+    render(2);
+    expect(scrollToCalls).toEqual([]);
+    expect(window.scrollY).toBe(1000);
+  });
+
   it("follows document growth while pinned on mobile", async () => {
     let triggerResize = () => {};
     vi.stubGlobal(

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { readThreadScrollAnchor, threadScrollAnchorDelta, type ThreadScrollAnchor } from "./scroll-anchor";
+import { readThreadScrollAnchor, threadScrollAnchorShift, type ThreadScrollAnchor } from "./scroll-anchor";
 import { cn } from "@/lib/utils";
 import { useStreamlinedTaskChatPresentation } from "./presentation-mode";
 import { ArrowDown } from "lucide-react";
@@ -51,6 +51,7 @@ export function TaskMessageScroller({ children, contentKey, className }: TaskMes
   const appliedNavigation = useRef({ key: navigation.key, hash: navigation.hash });
   const ref = useRef<HTMLDivElement>(null);
   const anchorRef = useRef<ThreadScrollAnchor | null>(null);
+  const anchorScrollTopRef = useRef(0);
   const pinnedRef = useRef(true);
   const easingRef = useRef(false);
   const clientHeightRef = useRef<number | null>(null);
@@ -121,6 +122,7 @@ export function TaskMessageScroller({ children, contentKey, className }: TaskMes
     if (!el) return;
     const rect = el.getBoundingClientRect();
     anchorRef.current = readThreadScrollAnchor(el, rect.top, rect.bottom);
+    anchorScrollTopRef.current = el.scrollTop;
     if (initialPositionApplied.current) navigation.remember(el.scrollTop, anchorRef.current);
   }, [navigation.key, navigation.hash, navigation.ready]);
 
@@ -135,13 +137,22 @@ export function TaskMessageScroller({ children, contentKey, className }: TaskMes
       pinnedRef.current = true;
       hidePill();
     }
+    if (pinnedRef.current && el.scrollTop < anchorScrollTopRef.current - 1 && !isPinned()) {
+      pinnedRef.current = false;
+      showPill();
+    }
     if (pinnedRef.current) scrollToBottom();
     else {
-      const delta = threadScrollAnchorDelta(el, anchorRef.current, el.getBoundingClientRect().top);
-      if (delta) el.scrollTop += delta;
+      const shift = threadScrollAnchorShift(
+        el,
+        anchorRef.current,
+        el.getBoundingClientRect().top,
+        el.scrollTop - anchorScrollTopRef.current,
+      );
+      if (Math.abs(shift) >= 1) el.scrollTop += shift;
     }
     rememberAnchor();
-  }, [rememberAnchor, scrollToBottom, hidePill]);
+  }, [rememberAnchor, scrollToBottom, hidePill, isPinned, showPill]);
 
   const handleScroll = useCallback(() => {
     rememberAnchor();

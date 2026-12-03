@@ -291,6 +291,45 @@ describe("TaskMessageScroller", () => {
     expect(pill()).not.toBeNull();
   });
 
+  it("keeps a scroll the browser has not reported yet and still offsets shifts above the reader", async () => {
+    let shiftAbove = 0;
+    const renderRows = (contentKey: number) => flushSync(() => root.render(
+      <TaskMessageScroller contentKey={contentKey}>
+        <div>{[100, 500].map((top, index) => (
+          <div key={index} data-thread-anchor={`row-${index}`} ref={(node) => {
+            if (node) node.getBoundingClientRect = () => ({ top: top + shiftAbove - scroller().scrollTop, bottom: top + shiftAbove + 300 - scroller().scrollTop, height: 300 } as DOMRect);
+          }}>Row {index}</div>
+        ))}</div>
+      </TaskMessageScroller>,
+    ));
+    renderRows(0);
+    const el = scroller();
+    fakeGeometry(el);
+    el.getBoundingClientRect = () => ({ top: 0, bottom: 400, height: 400 } as DOMRect);
+    await scrollTo(el, 200);
+
+    el.scrollTop = 170;
+    renderRows(1);
+    expect(el.scrollTop).toBe(170);
+
+    shiftAbove = 40;
+    renderRows(2);
+    expect(el.scrollTop).toBe(210);
+  });
+
+  it("lets an upward drag that has not fired a scroll event win over streaming growth", async () => {
+    render(1);
+    const el = scroller();
+    fakeGeometry(el);
+    await scrollTo(el, 600);
+
+    el.scrollTop = 400;
+    render(2);
+    render(3);
+    expect(el.scrollTop).toBe(400);
+    await waitForPill(true);
+  });
+
   it("small drifts within the pin threshold do not show the pill", async () => {
     render();
     const el = scroller();
