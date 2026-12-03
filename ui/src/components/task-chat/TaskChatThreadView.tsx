@@ -1,7 +1,7 @@
 import { TaskBrowserActivity } from "../task-side-panel/TaskBrowserActivity";
 import { TaskChatProjectCreatedCard } from "./TaskChatProjectCreatedCard";
 import { TaskChatSkillCreatedCard } from "./TaskChatSkillCreatedCard";
-import { useMemo, type ReactNode } from "react";
+import { useMemo, useRef, type ReactNode } from "react";
 import type { IssueAttachment } from "@tickernelz/wardmote-shared";
 import { cn } from "@/lib/utils";
 import { useStreamlinedTaskChatPresentation } from "./presentation-mode";
@@ -291,6 +291,23 @@ export function taskChatItemSpacingClass(
   return "mt-6";
 }
 
+function isPlainData(value: unknown): value is Record<string, unknown> {
+  if (typeof value !== "object" || value === null || "$$typeof" in value) return false;
+  const proto = Object.getPrototypeOf(value);
+  return proto === Object.prototype || proto === null;
+}
+
+function sameTaskChatData(a: unknown, b: unknown, depth: number): boolean {
+  if (a === b) return true;
+  if (depth === 0) return false;
+  if (Array.isArray(a) && Array.isArray(b)) {
+    return a.length === b.length && a.every((value, index) => sameTaskChatData(value, b[index], depth - 1));
+  }
+  if (!isPlainData(a) || !isPlainData(b)) return false;
+  const keys = Object.keys(a);
+  return keys.length === Object.keys(b).length && keys.every((key) => sameTaskChatData(a[key], b[key], depth - 1));
+}
+
 /**
  * Presentational render layer for the redesigned task thread. Consumed by both
  * the live thread (adapter over comment/run props) and the dev harness
@@ -337,33 +354,60 @@ export function TaskChatThreadView({
       }
     }
   }
+  const rowRenderArgs = [
+    streamlined, onApprovalDecision, renderInteraction, renderBrief, renderMessageActions,
+    renderQueuedAction, onRuntimeRequestDecision, onTryAgainNoLiveExecutionPath,
+    tryAgainNoLiveExecutionPathPending, retryableMarkerId, onRetryFailedRun, retryFailedRunId,
+    attachments, onOpenSkill, onOpenBrowser,
+  ];
+  const rowCacheRef = useRef<{ args: unknown[]; rows: Map<string, { item: TaskChatItem; content: ReactNode }> } | null>(null);
+  if (!rowCacheRef.current || rowRenderArgs.some((arg, index) => arg !== rowCacheRef.current!.args[index])) {
+    rowCacheRef.current = { args: rowRenderArgs, rows: new Map() };
+  }
+  const rowCache = rowCacheRef.current;
+  const renderRow = (
+    item: TaskChatItem,
+    nextRows: Map<string, { item: TaskChatItem; content: ReactNode }>,
+  ): ReactNode => {
+    const key = `${item.kind}:${item.kind === "message" ? (item.renderKey ?? item.id) : item.id}`;
+    const cached = rowCache.rows.get(key);
+    if (cached && sameTaskChatData(cached.item, item, 8)) {
+      nextRows.set(key, cached);
+      return cached.content;
+    }
+    const content = renderItem(
+      item,
+      onApprovalDecision,
+      renderInteraction,
+      renderBrief,
+      renderMessageActions,
+      renderQueuedAction,
+      onRuntimeRequestDecision,
+      "classic",
+      onTryAgainNoLiveExecutionPath,
+      tryAgainNoLiveExecutionPathPending,
+      retryableMarkerId,
+      onRetryFailedRun,
+      retryFailedRunId,
+      attachments,
+      onOpenSkill,
+      onOpenBrowser,
+    );
+    nextRows.set(key, { item, content });
+    return content;
+  };
   // Streaming tail and header updates must not rebuild settled markdown/tool trees.
   const history = useMemo(() => {
+    const nextRows = new Map<string, { item: TaskChatItem; content: ReactNode }>();
     const renderedItems = streamlined
       ? items
           .map((item) => ({
             item,
-            content: renderItem(
-              item,
-              onApprovalDecision,
-              renderInteraction,
-              renderBrief,
-              renderMessageActions,
-              renderQueuedAction,
-              onRuntimeRequestDecision,
-              "classic",
-              onTryAgainNoLiveExecutionPath,
-              tryAgainNoLiveExecutionPathPending,
-              retryableMarkerId,
-              onRetryFailedRun,
-              retryFailedRunId,
-              attachments,
-              onOpenSkill,
-              onOpenBrowser,
-            ),
+            content: renderRow(item, nextRows),
           }))
           .filter((entry) => entry.content !== null)
-      : [];
+      : items.map((item) => ({ item, content: renderRow(item, nextRows) }));
+    rowCache.rows = nextRows;
     return (
       <>
         {streamlined
@@ -403,24 +447,7 @@ export function TaskChatThreadView({
                     "-mt-3",
                 )}
               >
-                {renderItem(
-                  item,
-                  onApprovalDecision,
-                  renderInteraction,
-                  renderBrief,
-                  renderMessageActions,
-                  renderQueuedAction,
-                  onRuntimeRequestDecision,
-                  "classic",
-                  onTryAgainNoLiveExecutionPath,
-                  tryAgainNoLiveExecutionPathPending,
-                  retryableMarkerId,
-                  onRetryFailedRun,
-                  retryFailedRunId,
-                  attachments,
-                  onOpenSkill,
-                  onOpenBrowser,
-                )}
+                {renderedItems[index].content}
               </div>
             ))}
       </>
