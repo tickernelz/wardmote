@@ -60,6 +60,22 @@ it("does not reparse unchanged markdown when transcript projection recreates row
   expect(host.textContent).toContain("Edited response");
 });
 
+it("re-renders only the changed bubble when live updates rebuild equal rows", () => {
+  const actions = vi.fn(() => null);
+  const render = (items: TaskChatItem[], renderMessageActions = actions) => flushSync(() => root.render(
+    <TaskChatThreadView items={items} scroll={false} renderMessageActions={renderMessageActions} />,
+  ));
+  render(history);
+  actions.mockClear();
+  for (let tick = 0; tick < 10; tick++) render(history.map((item) => ({ ...item })));
+  expect(actions).not.toHaveBeenCalled();
+  render(history.map((item, index) => index === 7 ? { ...item, text: "Edited response" } : { ...item }));
+  expect(actions).toHaveBeenCalledOnce();
+  const nextActions = vi.fn(() => null);
+  render(history, nextActions);
+  expect(nextActions).toHaveBeenCalledTimes(history.length);
+});
+
 it("uses the current gallery callback after the provider changes", () => {
   const firstGallery = vi.fn(() => true);
   const nextGallery = vi.fn(() => true);

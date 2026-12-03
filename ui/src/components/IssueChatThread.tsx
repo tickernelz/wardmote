@@ -61,6 +61,7 @@ import type { ActiveRunForIssue, LiveRunForIssue } from "../api/heartbeats";
 import { findUIAdapter } from "../adapters/registry";
 import { useLiveRunTranscripts } from "./transcript/useLiveRunTranscripts";
 import { useSecondTick } from "../hooks/useSecondTick";
+import { useStableEvent } from "../hooks/useStableEvent";
 import {
   useWardmoteIssueRuntime,
   type WardmoteIssueRuntimeReassignment,
@@ -487,23 +488,6 @@ function IssueChatLiveRunStatusLine({
       {text}
     </span>
   );
-}
-
-function useStableEvent<T extends (...args: never[]) => unknown>(
-  callback: T | undefined,
-): T | undefined {
-  const callbackRef = useRef(callback);
-  useLayoutEffect(() => {
-    callbackRef.current = callback;
-  }, [callback]);
-
-  return useMemo(() => {
-    if (!callback) return undefined;
-    return ((...args: Parameters<T>) => callbackRef.current?.(...args)) as T;
-    // Keep the wrapper stable while the callback identity changes; the ref above
-    // carries the current callback implementation.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [Boolean(callback)]);
 }
 
 interface CommentReassignment {

@@ -6531,6 +6531,32 @@ export function TaskDetailSurface({ conversation, tasksTab }: { tasksTab?: TaskS
   }, [activePauseHold, issue]);
   const buildPauseNote = usePauseNoteBuilder(issue?.companyId, Boolean(activePauseHold));
 
+  const taskChatIssueBrief = useMemo<TaskChatIssueBrief | undefined>(() => {
+    // Suppress the seeded-description bubble for the onboarding first
+    // task: its description is agent instructions, not something the
+    // user typed. The user lands on a seeded agent greeting instead.
+    if (!issue || issue.conversationAgentId || issue.originKind === ONBOARDING_FIRST_TASK_ORIGIN_KIND) return undefined;
+    const creator = issue.createdByAgentId ? agentMap.get(issue.createdByAgentId) : undefined;
+    return {
+      description: issue.description ?? "",
+      author: issue.createdByAgentId ? "agent" : "human",
+      authorName: issue.createdByAgentId ? (creator?.name ?? "Agent") : undefined,
+      agent: issue.createdByAgentId ? creator ?? { id: issue.createdByAgentId } : undefined,
+      agentIcon: creator?.icon,
+      createdAt: issue.createdAt,
+      onSave: (description) => updateIssue.mutateAsync({ description }),
+      mentions: mentionOptions,
+      externalReferences: externalObjectsState.isEnabled ? externalObjectsState.markdownReferences : undefined,
+      imageUploadHandler: async (file) => {
+        const attachment = await uploadAttachment.mutateAsync(file);
+        return attachment.contentPath;
+      },
+      onDropFile: async (file) => {
+        await uploadAttachment.mutateAsync(file);
+      },
+    };
+  }, [agentMap, externalObjectsState.isEnabled, externalObjectsState.markdownReferences, issue, mentionOptions, updateIssue.mutateAsync, uploadAttachment.mutateAsync]);
+
   if (isLoading)
     return <IssueDetailLoadingState headerSeed={issueHeaderSeed} />;
   if (error) return <p className="text-sm text-bad">{error.message}</p>;
@@ -7136,41 +7162,7 @@ export function TaskDetailSurface({ conversation, tasksTab }: { tasksTab?: TaskS
                   onOpenBrowser={(id) => { setOpenBrowserId(id); if (isMobile) setMobilePropsOpen(true); else openTaskSidePanel(); }}
                   threadHeader={<>{taskChatThreadHeader}<EmailTaskActivity key={issue.id} companyId={issue.companyId} issueId={issue.id} /></>}
                   threadHeaderActions={mobileHeaderActionsPortal ? null : issueHeaderActions}
-                  issueBrief={
-                    // Suppress the seeded-description bubble for the onboarding first
-                    // task: its description is agent instructions, not something the
-                    // user typed. The user lands on a seeded agent greeting instead.
-                    !issue.conversationAgentId &&
-                    issue.originKind !== ONBOARDING_FIRST_TASK_ORIGIN_KIND
-                      ? {
-                          description: issue.description ?? "",
-                          author: issue.createdByAgentId ? "agent" : "human",
-                          authorName: issue.createdByAgentId
-                            ? (agentMap.get(issue.createdByAgentId)?.name ??
-                              "Agent")
-                            : undefined,
-                          agent: issue.createdByAgentId ? agentMap.get(issue.createdByAgentId) ?? { id: issue.createdByAgentId } : undefined,
-                        agentIcon: issue.createdByAgentId
-                            ? agentMap.get(issue.createdByAgentId)?.icon
-                            : undefined,
-                          createdAt: issue.createdAt,
-                          onSave: (description) =>
-                            updateIssue.mutateAsync({ description }),
-                          mentions: mentionOptions,
-                          externalReferences: externalObjectsState.isEnabled
-                            ? externalObjectsState.markdownReferences
-                            : undefined,
-                          imageUploadHandler: async (file) => {
-                            const attachment =
-                              await uploadAttachment.mutateAsync(file);
-                            return attachment.contentPath;
-                          },
-                          onDropFile: async (file) => {
-                            await uploadAttachment.mutateAsync(file);
-                          },
-                        }
-                      : undefined
-                  }
+                  issueBrief={taskChatIssueBrief}
                   issueId={conversation && !conversation.issue ? "" : issue.id}
                   companyId={issue.companyId}
                   projectId={issue.projectId ?? null}

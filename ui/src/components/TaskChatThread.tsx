@@ -120,6 +120,8 @@ import { TaskChatWindowScroll } from "@/components/task-chat/useWindowAutoFollow
 import { TaskChatComposerDock } from "@/components/task-chat/TaskChatComposerDock";
 import { useComposerDockReserve } from "@/components/task-chat/useComposerDockReserve";
 import { useMobileViewportInsets } from "@/hooks/useMobileViewportInsets";
+import { useStableEvent } from "@/hooks/useStableEvent";
+import { useStableValue } from "@/hooks/useStableValue";
 import { useSidebar } from "@/context/SidebarContext";
 import { useDismissedTaskQuestions } from "@/hooks/useDismissedTaskQuestions";
 import { cn } from "@/lib/utils";
@@ -497,11 +499,27 @@ function durableInputLabel(
  * to the tool history. Turns without a reply bubble keep the standalone
  * folded row. flag-OFF remains byte-for-byte IssueChatThread.
  */
+function sameSetMembers(a: ReadonlySet<string>, b: ReadonlySet<string>): boolean {
+  if (a.size !== b.size) return false;
+  for (const value of a) if (!b.has(value)) return false;
+  return true;
+}
+
+type PublicShareState = { visible: boolean; userAuthored: boolean };
+
+function samePublicShares(a: ReadonlyMap<string, PublicShareState>, b: ReadonlyMap<string, PublicShareState>): boolean {
+  if (a.size !== b.size) return false;
+  for (const [id, share] of a) {
+    const other = b.get(id);
+    if (!other || other.visible !== share.visible || other.userAuthored !== share.userAuthored) return false;
+  }
+  return true;
+}
+
 export function TaskChatThread(props: TaskChatThreadProps) {
   const {
     initialHistoryPending = false,
     initialHistoryError = false,
-    onRetryInitialHistory,
     comments,
     interactions,
     documents = [],
@@ -513,13 +531,9 @@ export function TaskChatThread(props: TaskChatThreadProps) {
     userLabelMap,
     userProfileMap,
     currentUserId,
-    onAdd,
-    onReviewConversation,
-    onCancelRun,
     stopPending,
     stopScope,
     issueWorkMode = "standard",
-    onWorkModeChange,
     composerAccessory,
     footer,
     showComposer = true,
@@ -530,8 +544,6 @@ export function TaskChatThread(props: TaskChatThreadProps) {
     linkedRuns,
     liveRuns,
     activeRun,
-    onAttachImage,
-    imageUploadHandler,
     mentions,
     enableReassign,
     conversationMode,
@@ -540,44 +552,51 @@ export function TaskChatThread(props: TaskChatThreadProps) {
     currentAssigneeValue,
     issueStatus,
     issueAssigneeAgentId = null,
-    onAcceptInteraction,
-    onRejectInteraction,
-    onSubmitInteractionAnswers,
-    onCancelInteraction,
-    onSkipInteraction,
-    onSubmitInteractionVerdicts,
     externalReferences,
     threadHeader,
     threadHeaderActions,
     browsers = EMPTY_BROWSERS,
-    onOpenBrowser,
     hasOlderComments = false,
     issueBrief,
     feedbackVotes,
     feedbackDataSharingPreference = "prompt",
     feedbackTermsUrl = null,
-    onVote,
-    onSetCommentPublicShare,
     draftKey,
-    onInterruptQueued,
-    onCancelQueued,
     interruptingQueuedRunId,
-    onTryAgainNoLiveExecutionPath,
     tryAgainNoLiveExecutionPathPending = false,
-    onRetryFailedRun,
     retryFailedRunId = null,
     queuedCommentQueue,
-    onEditQueuedComment,
-    onReorderQueuedComments,
-    onSteerQueuedComment,
-    onDiscardQueuedComment,
     blockedBy = [],
     blockerAttention,
     liveIssueIds,
-    onResumeAssignee,
     resumeAssigneePending = false,
-    onOpenSkill,
   } = props;
+  const onRetryInitialHistory = useStableEvent(props.onRetryInitialHistory);
+  const onAdd = useStableEvent(props.onAdd);
+  const onReviewConversation = useStableEvent(props.onReviewConversation);
+  const onCancelRun = useStableEvent(props.onCancelRun);
+  const onWorkModeChange = useStableEvent(props.onWorkModeChange);
+  const onAttachImage = useStableEvent(props.onAttachImage);
+  const imageUploadHandler = useStableEvent(props.imageUploadHandler);
+  const onAcceptInteraction = useStableEvent(props.onAcceptInteraction);
+  const onRejectInteraction = useStableEvent(props.onRejectInteraction);
+  const onSubmitInteractionAnswers = useStableEvent(props.onSubmitInteractionAnswers);
+  const onCancelInteraction = useStableEvent(props.onCancelInteraction);
+  const onSkipInteraction = useStableEvent(props.onSkipInteraction);
+  const onSubmitInteractionVerdicts = useStableEvent(props.onSubmitInteractionVerdicts);
+  const onOpenBrowser = useStableEvent(props.onOpenBrowser);
+  const onVote = useStableEvent(props.onVote);
+  const onSetCommentPublicShare = useStableEvent(props.onSetCommentPublicShare);
+  const onInterruptQueued = useStableEvent(props.onInterruptQueued);
+  const onCancelQueued = useStableEvent(props.onCancelQueued);
+  const onTryAgainNoLiveExecutionPath = useStableEvent(props.onTryAgainNoLiveExecutionPath);
+  const onRetryFailedRun = useStableEvent(props.onRetryFailedRun);
+  const onEditQueuedComment = useStableEvent(props.onEditQueuedComment);
+  const onReorderQueuedComments = useStableEvent(props.onReorderQueuedComments);
+  const onSteerQueuedComment = useStableEvent(props.onSteerQueuedComment);
+  const onDiscardQueuedComment = useStableEvent(props.onDiscardQueuedComment);
+  const onResumeAssignee = useStableEvent(props.onResumeAssignee);
+  const onOpenSkill = useStableEvent(props.onOpenSkill);
   const retryFailedRunHandler =
     isTerminalIssueStatus(issueStatus) ||
     interactions?.some((interaction) => interaction.status === "pending") ||
@@ -1518,7 +1537,7 @@ export function TaskChatThread(props: TaskChatThreadProps) {
   // heavy assembly memo doesn't recompute on every parent render.
   const hasBrief = Boolean(issueBrief);
 
-  const { items, settledRunIds, settledReplyRunIds } = useMemo<{
+  const { items, settledRunIds: freshSettledRunIds, settledReplyRunIds } = useMemo<{
     items: TaskChatItem[];
     settledRunIds: Set<string>;
     settledReplyRunIds: Set<string>;
@@ -2217,6 +2236,7 @@ export function TaskChatThread(props: TaskChatThreadProps) {
     currentUserId,
     userLabelMap,
   ]);
+  const settledRunIds = useStableValue(freshSettledRunIds, sameSetMembers);
 
   // Hand off once the settled turn or its reply comment is in the thread; a
   // stopped run that yields neither is released by the backstop timeout so the
@@ -2697,7 +2717,7 @@ export function TaskChatThread(props: TaskChatThreadProps) {
     return map;
   }, [feedbackVotes]);
 
-  const publicShareCommentById = useMemo(() => {
+  const freshPublicShareCommentById = useMemo(() => {
     const map = new Map<string, { visible: boolean; userAuthored: boolean }>();
     for (const comment of comments) {
       map.set(comment.id, {
@@ -2712,6 +2732,7 @@ export function TaskChatThread(props: TaskChatThreadProps) {
     }
     return map;
   }, [comments]);
+  const publicShareCommentById = useStableValue(freshPublicShareCommentById, samePublicShares);
 
   const renderMessageActions = useCallback(
     (item: TaskChatMessageItem) => {
