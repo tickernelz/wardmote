@@ -364,11 +364,17 @@ export function TaskChatThreadView({
   if (!rowCacheRef.current || rowRenderArgs.some((arg, index) => arg !== rowCacheRef.current!.args[index])) {
     rowCacheRef.current = { args: rowRenderArgs, rows: new Map() };
   }
-  const rowCache = rowCacheRef.current.rows;
-  const renderRow = (item: TaskChatItem): ReactNode => {
+  const rowCache = rowCacheRef.current;
+  const renderRow = (
+    item: TaskChatItem,
+    nextRows: Map<string, { item: TaskChatItem; content: ReactNode }>,
+  ): ReactNode => {
     const key = `${item.kind}:${item.kind === "message" ? (item.renderKey ?? item.id) : item.id}`;
-    const cached = rowCache.get(key);
-    if (cached && sameTaskChatData(cached.item, item, 8)) return cached.content;
+    const cached = rowCache.rows.get(key);
+    if (cached && sameTaskChatData(cached.item, item, 8)) {
+      nextRows.set(key, cached);
+      return cached.content;
+    }
     const content = renderItem(
       item,
       onApprovalDecision,
@@ -387,19 +393,21 @@ export function TaskChatThreadView({
       onOpenSkill,
       onOpenBrowser,
     );
-    rowCache.set(key, { item, content });
+    nextRows.set(key, { item, content });
     return content;
   };
   // Streaming tail and header updates must not rebuild settled markdown/tool trees.
   const history = useMemo(() => {
+    const nextRows = new Map<string, { item: TaskChatItem; content: ReactNode }>();
     const renderedItems = streamlined
       ? items
           .map((item) => ({
             item,
-            content: renderRow(item),
+            content: renderRow(item, nextRows),
           }))
           .filter((entry) => entry.content !== null)
-      : [];
+      : items.map((item) => ({ item, content: renderRow(item, nextRows) }));
+    rowCache.rows = nextRows;
     return (
       <>
         {streamlined
@@ -439,7 +447,7 @@ export function TaskChatThreadView({
                     "-mt-3",
                 )}
               >
-                {renderRow(item)}
+                {renderedItems[index].content}
               </div>
             ))}
       </>

@@ -76,6 +76,18 @@ it("re-renders only the changed bubble when live updates rebuild equal rows", ()
   expect(nextActions).toHaveBeenCalledTimes(history.length);
 });
 
+it("drops cached rows that left the thread", () => {
+  const actions = vi.fn(() => null);
+  const render = (items: TaskChatItem[]) => flushSync(() => root.render(
+    <TaskChatThreadView items={items} scroll={false} renderMessageActions={actions} />,
+  ));
+  render(history);
+  render(history.slice(1));
+  actions.mockClear();
+  render(history);
+  expect(actions).toHaveBeenCalledExactlyOnceWith(history[0]);
+});
+
 it("uses the current gallery callback after the provider changes", () => {
   const firstGallery = vi.fn(() => true);
   const nextGallery = vi.fn(() => true);
