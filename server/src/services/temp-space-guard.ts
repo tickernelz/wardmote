@@ -383,10 +383,9 @@ export function tempSpaceGuardService(db: Db, options: TempSpaceGuardOptions) {
   const loadRuns = options.loadRuns ?? loadTempRunsFromDb(db);
   const statfs = options.statfs ?? readSpace;
   const now = options.now ?? (() => new Date());
-  const measureEveryMs = config.tempSweepIntervalMinutes * MINUTE_MS;
+  const sweepEveryMs = config.tempSweepIntervalMinutes * MINUTE_MS;
   let status: TempSpaceStatus | null = null;
   let lastSweepAtMs = Number.NEGATIVE_INFINITY;
-  let lastMeasureAtMs = Number.NEGATIVE_INFINITY;
   let active: Promise<TempSpaceStatus | null> | null = null;
 
   async function recordActivity(action: string, build: (companyId: string) => Record<string, unknown>) {
@@ -418,7 +417,7 @@ export function tempSpaceGuardService(db: Db, options: TempSpaceGuardOptions) {
     }
     const levelBefore = assessTempSpace(reading, config);
     let lastSweep = status?.lastSweep ?? null;
-    const sweepDue = at.getTime() - lastSweepAtMs >= measureEveryMs || levelBefore === "warning";
+    const sweepDue = at.getTime() - lastSweepAtMs >= sweepEveryMs || levelBefore === "warning";
     if (sweepDue) {
       lastSweepAtMs = at.getTime();
       lastSweep = await sweepStaleTempDirs({ roots, instanceRoot, loadRuns, now: at });
@@ -429,12 +428,13 @@ export function tempSpaceGuardService(db: Db, options: TempSpaceGuardOptions) {
       }
     }
     const level = assessTempSpace(reading, config);
-    const measureDue = level === "warning" && (status?.level !== "warning" || at.getTime() - lastMeasureAtMs >= measureEveryMs);
-    const topConsumers = measureDue
-      ? await listTopTempConsumers({ roots, loadRuns, runLimitBytes: config.tempRunMaxGb * GB })
-      : status?.topConsumers ?? [];
-    if (measureDue) lastMeasureAtMs = at.getTime();
     const previousLevel = status?.level ?? "ok";
+    const measureDue = level === "warning" && previousLevel !== "warning";
+    const topConsumers = level !== "warning"
+      ? []
+      : measureDue
+        ? await listTopTempConsumers({ roots, loadRuns, runLimitBytes: config.tempRunMaxGb * GB })
+        : status?.topConsumers ?? [];
     status = {
       level,
       path: primaryRoot,
@@ -442,7 +442,7 @@ export function tempSpaceGuardService(db: Db, options: TempSpaceGuardOptions) {
       totalBytes: reading.totalBytes,
       usedPercent: reading.totalBytes > 0 ? ((reading.totalBytes - reading.freeBytes) / reading.totalBytes) * 100 : 0,
       checkedAt: at.toISOString(),
-      consumersMeasuredAt: measureDue ? at.toISOString() : status?.consumersMeasuredAt ?? null,
+      consumersMeasuredAt: level !== "warning" ? null : measureDue ? at.toISOString() : status?.consumersMeasuredAt ?? null,
       topConsumers,
       lastSweep,
     };
