@@ -609,24 +609,34 @@ describeEmbeddedPostgres("issue watchdog routes", () => {
     });
   });
 
-  it("rejects an agent blocked create without an unresolved blocker and leaves nothing", async () => {
+  it("rejects an agent blocked create without a blocker and leaves nothing", async () => {
     const companyId = await seedCompany();
     const agentId = await seedAgent(companyId, { name: "Creator" });
-    const doneBlockerId = await seedIssue(companyId, { title: "Done blocker", status: "done" });
+    const doneBlockerId = await seedIssue(companyId, {
+      title: "Done blocker",
+      status: "done",
+      identifier: "WDOG-9",
+    });
     const app = createApp(companyId, { type: "agent", agentId, companyId, source: "agent_key" });
 
-    for (const body of [
-      { title: "Agent blocked by nothing", status: "blocked" },
-      { title: "Agent blocked by done work", status: "blocked", blockedByIssueIds: [doneBlockerId] },
-    ]) {
-      const res = await request(app).post(`/api/companies/${companyId}/issues`).send(body);
-      expect(res.status, JSON.stringify(res.body)).toBe(422);
-      const rows = await db
-        .select({ id: issues.id })
-        .from(issues)
-        .where(and(eq(issues.companyId, companyId), eq(issues.title, body.title)));
-      expect(rows).toEqual([]);
-    }
+    const unexplained = await request(app)
+      .post(`/api/companies/${companyId}/issues`)
+      .send({ title: "Agent blocked by nothing", status: "blocked" });
+    expect(unexplained.status, JSON.stringify(unexplained.body)).toBe(422);
+    const rows = await db
+      .select({ id: issues.id })
+      .from(issues)
+      .where(and(eq(issues.companyId, companyId), eq(issues.title, "Agent blocked by nothing")));
+    expect(rows).toEqual([]);
+
+    const resolved = await request(app)
+      .post(`/api/companies/${companyId}/issues`)
+      .send({ title: "Agent blocked by done work", status: "blocked", blockedByIssueIds: [doneBlockerId] });
+    expect(resolved.status, JSON.stringify(resolved.body)).toBe(201);
+    expect(resolved.body.blockedReason).toMatchObject({
+      reason: "Created blocked on WDOG-9, which already finished.",
+      authorAgentId: agentId,
+    });
   });
 
   it("routes watchdog-discovered product bugs outside the watched source tree with evidence links", async () => {

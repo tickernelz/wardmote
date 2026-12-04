@@ -1991,28 +1991,44 @@ async function deriveCreatedIssueBlockedReason(
   },
 ): Promise<NonNullable<typeof issues.$inferSelect.blockedReason>> {
   const blockerIds = [...new Set(input.blockedByIssueIds)];
-  const unresolvedBlockers =
+  const blockers =
     blockerIds.length === 0
       ? []
       : await tx
-          .select({ id: issues.id, identifier: issues.identifier })
+          .select({
+            id: issues.id,
+            identifier: issues.identifier,
+            status: issues.status,
+          })
           .from(issues)
           .where(
             and(
               eq(issues.companyId, input.companyId),
               inArray(issues.id, blockerIds),
-              notInArray(issues.status, ["done", "cancelled"]),
             ),
           )
           .orderBy(asc(issues.issueNumber));
+  const labelOf = (blocker: (typeof blockers)[number]) =>
+    blocker.identifier ?? blocker.id;
+  const unresolvedLabels = blockers
+    .filter((blocker) => blocker.status !== "done" && blocker.status !== "cancelled")
+    .map(labelOf)
+    .join(", ");
   const recordedAt = new Date().toISOString();
-  if (unresolvedBlockers.length > 0) {
-    const labels = unresolvedBlockers
-      .map((blocker) => blocker.identifier ?? blocker.id)
-      .join(", ");
+  if (unresolvedLabels) {
     return {
-      reason: `Waiting on ${labels} to finish.`,
-      suggestion: `Finish or cancel ${labels}. This issue wakes its assignee once every blocker is resolved.`,
+      reason: `Waiting on ${unresolvedLabels} to finish.`,
+      suggestion: `Finish or cancel ${unresolvedLabels}. This issue wakes its assignee once every blocker is resolved.`,
+      decisionId: null,
+      authorAgentId: input.authorAgentId,
+      recordedAt,
+    };
+  }
+  if (blockers.length > 0) {
+    const resolvedLabels = blockers.map(labelOf).join(", ");
+    return {
+      reason: `Created blocked on ${resolvedLabels}, which already finished.`,
+      suggestion: "Move this issue out of blocked; every blocker is resolved.",
       decisionId: null,
       authorAgentId: input.authorAgentId,
       recordedAt,
@@ -2036,7 +2052,7 @@ async function deriveCreatedIssueBlockedReason(
   }
   if (input.authorAgentId) {
     throw unprocessable(
-      "Agents creating a blocked issue must name an unresolved blocker in blockedByIssueIds or an unblockDescriptor",
+      "Agents creating a blocked issue must send blockedByIssueIds or an unblockDescriptor",
     );
   }
   return {

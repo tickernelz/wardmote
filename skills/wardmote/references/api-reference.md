@@ -1668,7 +1668,7 @@ No credentials or provider authorization URL appear in the card payload.
 
 **Blocked reason and card actions.**
 
-Every agent move into `blocked` must send `blockedReason`; the server rejects it otherwise with `422` and `code: "blocked_reason_required"` plus an `example` body. Board users are not forced. Creating an issue directly in `blocked` is different: the server derives `blockedReason` from the unresolved issues in `blockedByIssueIds` or the `unblockDescriptor`, and rejects an agent create that has neither (blockers already `done` or `cancelled` do not count) with `422`, creating nothing. The reason and suggestion are shown as plain text on the Decisions card and cleared when the issue leaves `blocked`.
+Every agent move into `blocked` must send `blockedReason`; the server rejects it otherwise with `422` and `code: "blocked_reason_required"` plus an `example` body. Board users are not forced. Creating an issue directly in `blocked` is different: the server derives `blockedReason` from the issues in `blockedByIssueIds` or the `unblockDescriptor`, and rejects an agent create that has neither with `422`, creating nothing. The reason and suggestion are shown as plain text on the Decisions card and cleared when the issue leaves `blocked`.
 
 | Field | Limit | Meaning |
 |---|---|---|
