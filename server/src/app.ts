@@ -59,6 +59,7 @@ import {
 } from "@tickernelz/wardmote-shared";
 import type { InspectDatabaseBackupHealthOptions } from "./services/database-backup-health.js";
 import type { DiskSpaceStatus } from "./services/disk-guard.js";
+import type { TempSpaceStatus } from "./services/temp-space-guard.js";
 import type { StorageService } from "./storage/types.js";
 import { httpLogger, errorHandler } from "./middleware/index.js";
 import { trackEventLoopStallRequests } from "./services/event-loop-stall-monitor.js";
@@ -435,6 +436,7 @@ export async function createApp(
     prepareIdleDatabaseBackup?: () => Promise<boolean>;
     databaseBackupHealth?: InspectDatabaseBackupHealthOptions;
     diskSpaceStatus?: () => DiskSpaceStatus | null;
+    tempSpaceStatus?: () => TempSpaceStatus | null;
     deploymentMode: DeploymentMode;
     deploymentExposure: DeploymentExposure;
     allowedHostnames: string[];
@@ -471,6 +473,7 @@ export async function createApp(
     companyDeletionEnabled: opts.companyDeletionEnabled,
     databaseBackupHealth: opts.databaseBackupHealth,
     diskSpaceStatus: opts.diskSpaceStatus,
+    tempSpaceStatus: opts.tempSpaceStatus,
   });
   const captureRawBody = (
     req: express.Request,

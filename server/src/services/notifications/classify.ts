@@ -109,6 +109,15 @@ function parseActivity(event: LiveEvent): NotificationTrigger | null {
   const agentId = str(payload.agentId) ?? (actorType === "agent" ? actorId : null);
   const common = { actorUserId, agentId, entityId };
 
+  if (action === "instance.temp_space.low") {
+    return {
+      ...baseTrigger(event, "disk_space", `temp_space:${event.companyId}:${event.createdAt}`),
+      ...common,
+      detail: str(details.message),
+      status: "temp_space_low",
+    };
+  }
+
   if (action === "instance.disk_space.emergency") {
     return {
       ...baseTrigger(event, "disk_space", `disk_space:${event.companyId}:${event.createdAt}`),
@@ -281,7 +290,7 @@ function describe(trigger: NotificationTrigger, context: NotificationContext) {
       };
     case "disk_space":
       return {
-        title: "Wardmote disk space is critically low",
+        title: trigger.status === "temp_space_low" ? "Wardmote temporary space is low" : "Wardmote disk space is critically low",
         body: trigger.detail ?? "New runs are held until disk space is freed.",
         url: `/${prefix}/inbox`,
       };

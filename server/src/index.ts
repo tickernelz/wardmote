@@ -94,6 +94,7 @@ import { questionResponseDeliveryService } from "./services/question-response-de
 import { attachmentRetentionService, ATTACHMENT_RETENTION_TICK_MS } from "./services/attachment-retention.js";
 import { runLogRetentionService } from "./services/run-log-retention.js";
 import { diskGuardService } from "./services/disk-guard.js";
+import { tempSpaceGuardService } from "./services/temp-space-guard.js";
 import { defaultOmpSessionRoot } from "@tickernelz/wardmote-adapter-omp-local/server";
 import { defaultOmpAgentDir } from "./services/omp-session-retention.js";
 import { openwaAuditPurgeScheduler } from "./services/openwa/audit.js";
@@ -800,6 +801,10 @@ async function startServerWithDatabaseTeardown(
     ompAgentDir,
     listCompanyIds: () => backupSettingsSvc.listCompanyIds(),
   });
+  const tempSpaceGuard = tempSpaceGuardService(db as any, {
+    config: config.diskGuard,
+    listCompanyIds: () => backupSettingsSvc.listCompanyIds(),
+  });
   let databaseBackupInFlight = false;
   const idleDatabaseBackupEnabled = config.databaseBackupEnabled
     && process.env.WARDMOTE_DB_BACKUP_IDLE_CHECKPOINT_ENABLED === "1";
@@ -924,6 +929,7 @@ async function startServerWithDatabaseTeardown(
         }
       : undefined,
     diskSpaceStatus: () => diskGuard.status(),
+    tempSpaceStatus: () => tempSpaceGuard.status(),
     deploymentMode: config.deploymentMode,
     deploymentExposure: config.deploymentExposure,
     allowedHostnames: config.allowedHostnames,
@@ -1135,6 +1141,14 @@ async function startServerWithDatabaseTeardown(
       logger.error({ err }, "disk guard check failed");
     });
   }, diskGuard.intervalMs);
+  void tempSpaceGuard.tick().catch((err: unknown) => {
+    logger.error({ err }, "temp space guard check failed");
+  });
+  const tempSpaceGuardInterval = setInterval(() => {
+    void tempSpaceGuard.tick().catch((err: unknown) => {
+      logger.error({ err }, "temp space guard check failed");
+    });
+  }, tempSpaceGuard.intervalMs);
   const runLogRetentionInterval = setInterval(() => {
     void runLogRetention.tick().catch((err: unknown) => {
       logger.error({ err }, "scheduled run log retention failed");
@@ -1982,6 +1996,7 @@ async function startServerWithDatabaseTeardown(
     await deliveryWork.stop();
     clearInterval(attachmentRetentionInterval);
     clearInterval(diskGuardInterval);
+    clearInterval(tempSpaceGuardInterval);
     clearInterval(runLogRetentionInterval);
     clearInterval(executionControlInterval);
     eventLoopStallMonitor.stop();

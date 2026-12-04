@@ -22,6 +22,7 @@ import {
 } from "../services/database-backup-health.js";
 import { instanceSettingsService } from "../services/instance-settings.js";
 import { describeDiskSpace, type DiskSpaceStatus } from "../services/disk-guard.js";
+import { describeTempSpace, summarizeTempSpace, type TempSpaceStatus } from "../services/temp-space-guard.js";
 import { isManagedWorkspaceInstance, resolveWorkspaceReadiness } from "../services/workspace-readiness.js";
 import {
   resolveWorkspaceReadinessLocalToken,
@@ -105,6 +106,7 @@ export function healthRoutes(
     serverInfo?: ServerInfoSnapshot;
     databaseBackupHealth?: InspectDatabaseBackupHealthOptions;
     diskSpaceStatus?: () => DiskSpaceStatus | null;
+    tempSpaceStatus?: () => TempSpaceStatus | null;
     runtimeEnv?: Record<string, string | undefined>;
   } = {
     deploymentMode: "local_trusted",
@@ -354,7 +356,16 @@ export function healthRoutes(
     const diskWarning = diskSpace && diskSpace.level !== "ok"
       ? { code: "disk_space_low" as const, message: describeDiskSpace(diskSpace) }
       : null;
-    const allWarnings = [...(databaseBackup?.warnings ?? []), ...(diskWarning ? [diskWarning] : [])];
+    const tempStatus = opts.tempSpaceStatus?.() ?? null;
+    const tempSpace = tempStatus ? summarizeTempSpace(tempStatus) : null;
+    const tempWarning = tempSpace && tempSpace.level !== "ok"
+      ? { code: "temp_space_low" as const, message: describeTempSpace(tempSpace) }
+      : null;
+    const allWarnings = [
+      ...(databaseBackup?.warnings ?? []),
+      ...(diskWarning ? [diskWarning] : []),
+      ...(tempWarning ? [tempWarning] : []),
+    ];
     const warnings = allWarnings.length ? allWarnings : undefined;
     const nativeRecovery = exposeFullDetails
       ? await nativeRestartRecoverySummary(db).catch((error) => {
@@ -368,6 +379,7 @@ export function healthRoutes(
       const redactedAllWarnings = [
         ...(redactedDatabaseBackup?.warnings ?? []),
         ...(diskWarning ? [{ code: diskWarning.code, message: "Disk space is low on the server." }] : []),
+        ...(tempWarning ? [{ code: tempWarning.code, message: "Temporary space is low on the server." }] : []),
       ];
       const redactedWarnings = redactedAllWarnings.length ? redactedAllWarnings : undefined;
       res.json({
@@ -410,6 +422,7 @@ export function healthRoutes(
       nativeRecovery,
       ...(databaseBackup ? { databaseBackup } : {}),
       ...(diskSpace ? { diskSpace } : {}),
+      ...(tempSpace ? { tempSpace } : {}),
       ...(warnings ? { warnings } : {}),
       ...(devServer ? { devServer } : {}),
       ...(workspaceReadiness ? { workspace: workspaceReadiness } : {}),

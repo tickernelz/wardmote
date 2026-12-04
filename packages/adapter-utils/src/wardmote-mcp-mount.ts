@@ -102,8 +102,10 @@ export async function writeWardmoteMcpMount(input: {
 }): Promise<WardmoteMcpMount> {
   const mode = input.mode ?? 0o600;
   if (!input.remote) {
-    const { dir } = await makeTempDir(input.localPrefix, (candidate) =>
-      fs.writeFile(path.join(candidate, input.fileName), input.content, { encoding: "utf8", mode }),
+    const { dir } = await makeTempDir(
+      input.localPrefix,
+      (candidate) => fs.writeFile(path.join(candidate, input.fileName), input.content, { encoding: "utf8", mode }),
+      { ownerRunId: input.runId },
     );
     const filePath = path.join(dir, input.fileName);
     return {

@@ -4,6 +4,7 @@ import path from "node:path";
 import { resolveWardmoteInstanceRootForAdapter } from "./server-utils.js";
 
 export const TEMP_SPACE_UNAVAILABLE_CODE = "scratch_unavailable";
+export const TEMP_OWNER_MARKER = ".wardmote-temp-owner.json";
 export const DEFAULT_TEMP_MIN_FREE_BYTES = 256 * 1024 * 1024;
 
 const TEMP_SPACE_ERROR_CODES = new Set(["ENOSPC", "EDQUOT", "EROFS"]);
@@ -19,6 +20,14 @@ export interface TempDirOptions {
   fallbackRoot?: string;
   minFreeBytes?: number;
   env?: NodeJS.ProcessEnv;
+  ownerRunId?: string | null;
+}
+
+export interface TempOwnerMarker {
+  version: 1;
+  runId: string;
+  instanceRoot: string;
+  createdAt: string;
 }
 
 export interface TempDirResult {
@@ -75,11 +84,40 @@ async function createTempDirIn(root: string, prefix: string, populate?: (dir: st
   }
 }
 
+export async function readTempOwnerMarker(dir: string): Promise<TempOwnerMarker | null> {
+  try {
+    const parsed = JSON.parse(await fs.readFile(path.join(dir, TEMP_OWNER_MARKER), "utf8")) as Record<string, unknown>;
+    if (parsed?.version !== 1 || typeof parsed.runId !== "string" || typeof parsed.instanceRoot !== "string") return null;
+    return {
+      version: 1,
+      runId: parsed.runId,
+      instanceRoot: parsed.instanceRoot,
+      createdAt: typeof parsed.createdAt === "string" ? parsed.createdAt : "",
+    };
+  } catch {
+    return null;
+  }
+}
+
 export async function makeTempDir(
   prefix: string,
   populate?: (dir: string) => Promise<void>,
   options: TempDirOptions = {},
 ): Promise<TempDirResult> {
+  const ownerRunId = options.ownerRunId?.trim();
+  if (ownerRunId) {
+    const marker: TempOwnerMarker = {
+      version: 1,
+      runId: ownerRunId,
+      instanceRoot: resolveWardmoteInstanceRootForAdapter({ env: options.env }),
+      createdAt: new Date().toISOString(),
+    };
+    const fill = populate;
+    populate = async (dir) => {
+      await fs.writeFile(path.join(dir, TEMP_OWNER_MARKER), `${JSON.stringify(marker)}\n`, { mode: 0o600 });
+      await fill?.(dir);
+    };
+  }
   const primaryRoot = path.resolve(options.primaryRoot ?? os.tmpdir());
   const fallbackRoot = path.resolve(options.fallbackRoot ?? resolveTempFallbackRoot(options.env));
   let fallback: TempDirFallbackReason | null = primaryRoot === fallbackRoot ? null : "low_space";

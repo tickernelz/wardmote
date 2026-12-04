@@ -82,6 +82,44 @@ describe("GET /health", () => {
     expect(res.body).toEqual({ status: "ok", version: serverVersion, serverVersion: serverVersion, commit: testServerInfo.git.fullSha, serverInfo: testServerInfo, attachmentLimit: { maxBytes: 100 * 1024 * 1024, source: "default" } });
   }, 15_000);
 
+  it("keeps per-run temp labels out of the instance-wide health payload", async () => {
+    const db = {
+      execute: vi.fn().mockResolvedValue([{ "?column?": 1 }]),
+      select: vi.fn(() => ({
+        from: vi.fn(() => ({
+          where: vi.fn().mockResolvedValue([{ count: 1 }]),
+        })),
+      })),
+    } as unknown as Db;
+    const app = express();
+    app.use((req, _res, next) => {
+      (req as any).actor = { type: "board", userId: "user-1", source: "session" };
+      next();
+    });
+    app.use("/health", healthRoutes(db, {
+      deploymentMode: "authenticated",
+      deploymentExposure: "public",
+      authReady: true,
+      companyDeletionEnabled: false,
+      serverInfo: testServerInfo,
+      tempSpaceStatus: () => ({
+        level: "warning", path: "/tmp", freeBytes: 8 * 1024 ** 3, totalBytes: 32 * 1024 ** 3, usedPercent: 75,
+        checkedAt: "2026-12-04T05:00:00.000Z", consumersMeasuredAt: "2026-12-04T05:00:00.000Z", lastSweep: null,
+        topConsumers: [{ path: "/tmp/pcr-aaaaaaaa-xxxxxx", bytes: 3 * 1024 ** 3, runId: "aaaaaaaa-1111-4111-8111-111111111111", companyId: "company-1", agentName: "Raka (OSS Dev)", issueIdentifier: "ZHA-9177", live: true, overRunLimit: false }],
+      }),
+    }));
+
+    const res = await request(app).get("/health");
+    const serialized = JSON.stringify(res.body);
+
+    expect(res.status).toBe(200);
+    expect(res.body.tempSpace).toMatchObject({ level: "warning", usedPercent: 75 });
+    expect(serialized).not.toContain("Raka");
+    expect(serialized).not.toContain("ZHA-9177");
+    expect(serialized).not.toContain("pcr-");
+    expect(res.body.warnings).toContainEqual(expect.objectContaining({ code: "temp_space_low" }));
+  }, 15_000);
+
   it("keeps the self-hosted health response byte-identical and omits cloud", async () => {
     const app = createApp(undefined, testServerInfo, undefined, {});
 
