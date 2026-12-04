@@ -121,6 +121,16 @@ describe("classifyLiveEvent", () => {
     expect(classifyLiveEvent(event, context())).toBeNull();
   });
 
+  it("tells the board when temporary space runs low, naming the largest users", () => {
+    const message = "Temporary space is running low: 8.0 GB free of 32.0 GB (75.0% used) on /tmp. Largest users: zha9123-probe 3.9 GB.";
+    const result = classifyLiveEvent(
+      activity({ actorType: "system", actorId: "temp-space-guard", agentId: null, action: "instance.temp_space.low", entityType: "instance_settings", entityId: "default", details: { message } }),
+      context(),
+    );
+    expect(result!.notification).toMatchObject({ kind: "disk_space", title: "Wardmote temporary space is low", body: message });
+    expect(result!.recipientUserIds).toEqual(["owner", "commenter", "board-2"]);
+  });
+
   it("never notifies the acting user", () => {
     const result = classifyLiveEvent(
       activity({ actorType: "user", actorId: "owner", agentId: null, action: "join.requested", entityType: "join_request", entityId: "jr-3" }),

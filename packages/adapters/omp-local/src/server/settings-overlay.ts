@@ -130,7 +130,7 @@ export async function writeOmpSettingsOverlay(input: {
     const { dir } = await makeTempDir(
       "wardmote-omp-overlay-",
       (candidate) => fs.writeFile(path.join(candidate, "config.yml"), content, { encoding: "utf8", mode: 0o600 }),
-      input.tempDirOptions,
+      { ...input.tempDirOptions, ownerRunId: input.runId },
     ).catch((error: unknown) => {
       if (!isTempSpaceError(error)) throw error;
       throw new TempSpaceUnavailableError(

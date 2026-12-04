@@ -6,6 +6,7 @@ import {
   type TempDirFallbackReason,
   type TempDirOptions,
 } from "@tickernelz/wardmote-adapter-utils/temp-space";
+import { resolveWardmoteInstanceRootForAdapter } from "@tickernelz/wardmote-adapter-utils/server-utils";
 
 export const HEARTBEAT_RUN_SCRATCH_MARKER = ".wardmote-run-scratch.json";
 
@@ -17,6 +18,7 @@ export interface HeartbeatRunScratchMetadata {
   issueId: string | null;
   issueIdentifier: string | null;
   createdAt: string;
+  instanceRoot?: string;
 }
 
 export interface HeartbeatRunScratch {
@@ -37,8 +39,8 @@ export type HeartbeatRunScratchCleanupResult =
   | { removed: false; dir: string; reason: "missing" | "unmarked" | "owner_mismatch" | "process_group_alive" };
 
 const TEMP_ENV_KEYS = ["TMPDIR", "TEMP", "TMP"] as const;
-const SCRATCH_DIR_PREFIX = "pcr-";
-const RUNTIME_TEMP_DIR_PREFIX = "pctmp-";
+export const SCRATCH_DIR_PREFIX = "pcr-";
+export const RUNTIME_TEMP_DIR_PREFIX = "pctmp-";
 const RUN_SEGMENT_CHARS = 8;
 
 function runPathSegment(runId: string): string {
@@ -48,6 +50,10 @@ function runPathSegment(runId: string): string {
     .replace(/[^a-z0-9]+/g, "")
     .slice(0, RUN_SEGMENT_CHARS);
   return normalized || "run";
+}
+
+export async function readHeartbeatRunScratchMarker(dir: string) {
+  return readMarker(path.join(dir, HEARTBEAT_RUN_SCRATCH_MARKER));
 }
 
 async function readMarker(markerPath: string): Promise<HeartbeatRunScratchMetadata | null> {
@@ -72,6 +78,7 @@ async function readMarker(markerPath: string): Promise<HeartbeatRunScratchMetada
       issueId: typeof rec.issueId === "string" ? rec.issueId : null,
       issueIdentifier: typeof rec.issueIdentifier === "string" ? rec.issueIdentifier : null,
       createdAt: rec.createdAt,
+      ...(typeof rec.instanceRoot === "string" ? { instanceRoot: rec.instanceRoot } : {}),
     };
   } catch {
     return null;
@@ -96,6 +103,7 @@ export async function prepareHeartbeatRunScratch(input: {
     issueId: input.issueId ?? null,
     issueIdentifier: input.issueIdentifier ?? null,
     createdAt: (input.now ?? new Date()).toISOString(),
+    instanceRoot: resolveWardmoteInstanceRootForAdapter(),
   };
   const serialized = `${JSON.stringify(metadata, null, 2)}\n`;
   const writeMarker = (dir: string) =>
