@@ -239,32 +239,33 @@ describe("tempSpaceGuardService", () => {
     expect(await exists(finished)).toBe(false);
   });
 
-  it("measures the largest users once per sweep interval while space stays low", async () => {
+  it("measures the largest users once when space becomes low and drops them when it recovers", async () => {
     let now = NOW;
-    const measured: string[] = [];
+    let freeBytes = 8 * GB;
     const guard = tempSpaceGuardService({} as Db, {
       config,
       roots: [root],
       instanceRoot,
       loadRuns: async () => runs(),
       listCompanyIds: async () => [],
-      statfs: () => ({ freeBytes: 8 * 1024 ** 3, totalBytes: 32 * 1024 ** 3 }),
+      statfs: () => ({ freeBytes, totalBytes: 32 * GB }),
       now: () => now,
     });
     await scratchDir("pcr-22222222-cccccc", RUN.live, { bytes: 1024 * 1024 });
 
     const first = await guard.tick();
-    measured.push(first!.consumersMeasuredAt!);
-    for (const minutes of [5, 10]) {
+    expect(first!.consumersMeasuredAt).toBe(NOW.toISOString());
+    expect(first!.topConsumers[0]).toMatchObject({ companyId: "company-1" });
+    for (const minutes of [5, 31, 65]) {
       now = new Date(NOW.getTime() + minutes * 60 * 1000);
-      await guard.tick();
-      measured.push((await guard.tick())!.consumersMeasuredAt!);
+      expect((await guard.tick())!.consumersMeasuredAt).toBe(NOW.toISOString());
     }
-    expect(new Set(measured).size).toBe(1);
-    now = new Date(NOW.getTime() + 31 * 60 * 1000);
-    const later = await guard.tick();
-    expect(later!.consumersMeasuredAt).toBe(now.toISOString());
-    expect(later!.topConsumers[0]).toMatchObject({ companyId: "company-1" });
+    freeBytes = 30 * GB;
+    now = new Date(NOW.getTime() + 70 * 60 * 1000);
+    expect(await guard.tick()).toMatchObject({ level: "ok", topConsumers: [], consumersMeasuredAt: null });
+    freeBytes = 8 * GB;
+    now = new Date(NOW.getTime() + 75 * 60 * 1000);
+    expect((await guard.tick())!.consumersMeasuredAt).toBe(now.toISOString());
   });
 
   it("stays quiet with room to spare and skips sweeping until the sweep interval passes", async () => {
