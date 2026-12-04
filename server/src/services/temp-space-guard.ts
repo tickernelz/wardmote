@@ -117,7 +117,6 @@ function spaceSentence(space: Pick<TempSpaceSummary, "freeBytes" | "totalBytes" 
   return `${formatBytes(space.freeBytes)} free of ${formatBytes(space.totalBytes)} (${space.usedPercent.toFixed(1)}% used) on ${space.path}`;
 }
 
-/** Instance-wide and safe to hand to any actor: numbers only, never another company's run, agent or issue. */
 export function summarizeTempSpace(status: Pick<TempSpaceStatus, "level" | "path" | "freeBytes" | "totalBytes" | "usedPercent" | "checkedAt" | "lastSweep">): TempSpaceSummary {
   return {
     level: status.level,
@@ -136,7 +135,6 @@ export function describeTempSpace(summary: Pick<TempSpaceSummary, "level" | "pat
   return `Temporary space is running low: ${space}. Runs fall back to disk when it fills; the largest users by run are in the instance activity log and the board notification.`;
 }
 
-/** One company's labels only; another company's runs are reported as a size, never by name. */
 export function describeTempSpaceForCompany(
   status: Pick<TempSpaceStatus, "level" | "path" | "freeBytes" | "totalBytes" | "usedPercent" | "checkedAt" | "lastSweep" | "topConsumers">,
   companyId: string,
