@@ -14,6 +14,7 @@ const cleanupDirs = new Set<string>();
 
 async function trackScratch(scratch: HeartbeatRunScratch) {
   cleanupDirs.add(scratch.dir);
+  cleanupDirs.add(scratch.tempDir);
   return scratch;
 }
 
