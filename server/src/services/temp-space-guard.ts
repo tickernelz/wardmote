@@ -23,7 +23,6 @@ const KNOWN_RUN_STATUSES = new Set<string>(HEARTBEAT_RUN_STATUSES);
 
 export type TempSpaceLevel = "ok" | "warning";
 
-/** An unknown status stays live so a new lifecycle state never loses its scratch by accident. */
 export function isTempOwnerRunFinished(status: string): boolean {
   return KNOWN_RUN_STATUSES.has(status) && !ACTIVE_RUN_STATUSES.has(status);
 }
@@ -170,7 +169,6 @@ async function loadOwners(dirs: string[]) {
   return owners;
 }
 
-/** Removes Wardmote run temp dirs whose run finished, including runs a restart or process loss left behind. */
 export async function sweepStaleTempDirs(input: {
   roots: string[];
   instanceRoot: string;
@@ -230,7 +228,6 @@ export async function sweepStaleTempDirs(input: {
   return result;
 }
 
-/** The largest top-level entries in the temp roots, labelled with the run that owns them. */
 export async function listTopTempConsumers(input: {
   roots: string[];
   loadRuns: LoadTempRuns;
@@ -300,7 +297,6 @@ function readSpace(root: string): SpaceReading {
   return { freeBytes: stats.bavail * stats.bsize, totalBytes: stats.blocks * stats.bsize };
 }
 
-/** Watches the system temp dir, sweeps stale run temp dirs, and warns before runs start falling back. */
 export function tempSpaceGuardService(db: Db, options: TempSpaceGuardOptions) {
   const { config } = options;
   const primaryRoot = path.resolve(options.roots?.[0] ?? os.tmpdir());
