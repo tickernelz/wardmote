@@ -1,6 +1,7 @@
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { makeTempDirPath } from "@tickernelz/wardmote-adapter-utils/temp-space";
 import { asBoolean } from "@tickernelz/wardmote-adapter-utils/server-utils";
 
 type PreparedOpenCodeRuntimeConfig = {
@@ -130,7 +131,7 @@ export async function prepareOpenCodeRuntimeConfig(input: {
   }
 
   const sourceConfigDir = path.join(resolveXdgConfigHome(input.env), "opencode");
-  const runtimeConfigHome = await fs.mkdtemp(path.join(os.tmpdir(), "wardmote-opencode-config-"));
+  const runtimeConfigHome = await makeTempDirPath("wardmote-opencode-config-");
   const runtimeConfigDir = path.join(runtimeConfigHome, "opencode");
   const runtimeConfigPath = path.join(runtimeConfigDir, "opencode.json");
 

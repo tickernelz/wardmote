@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
-import { mkdtemp, open, rm, type FileHandle } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { open, rm, type FileHandle } from "node:fs/promises";
 import { join } from "node:path";
+import { makeTempDirPath } from "@tickernelz/wardmote-adapter-utils/temp-space";
 import { RUNNER_API_RESPONSE_MAX_BYTES, RUNNER_API_RESPONSE_DEADLINE_MS, RunnerApiResponseLimitError, RunnerApiResponseCleanupError } from "./runner-api-response-limits.js";
 
 export type RunnerApiResponseBody = Buffer | { path: string; byteSize: number; sha256: string };
@@ -65,7 +65,7 @@ export async function captureRunnerApiResponse(response: Response, inlineBytes: 
         hash.update(chunk);
         if (!file && byteSize + chunk.length > inlineBytes) {
           await options.beforeSpill?.();
-          directory = await mkdtemp(join(tmpdir(), "wardmote-api-response-"));
+          directory = await makeTempDirPath("wardmote-api-response-");
           path = join(directory, "body");
           file = await open(path, "wx+", 0o600);
           for (const part of prefix) await file.writeFile(part);

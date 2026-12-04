@@ -1,8 +1,8 @@
 import { createHash } from "node:crypto";
 import { HttpError, unprocessable } from "../errors.js";
-import { mkdtemp, mkdir, writeFile, readFile, rm } from "node:fs/promises";
-import os from "node:os";
+import { mkdir, writeFile, readFile, rm } from "node:fs/promises";
 import path from "node:path";
+import { makeTempDirPath } from "@tickernelz/wardmote-adapter-utils/temp-space";
 import { and, eq } from "drizzle-orm";
 import { type Db, companySecrets, connectionGrants } from "@tickernelz/wardmote-db";
 import {
@@ -299,12 +299,7 @@ export async function prepareManagedAiRuntime(
       }
       throw unprocessable("The AI credential changed during preparation; retry this execution");
     })();
-    home = await mkdtemp(
-      path.join(
-        os.tmpdir(),
-        `wardmote-ai-${input.companyId}-${selection.grant.id}-`,
-      ),
-    );
+    home = await makeTempDirPath(`wardmote-ai-${input.companyId}-${selection.grant.id}-`);
     const providerHome = path.join(home, "provider");
     await mkdir(providerHome, { mode: 0o700 });
     const env: Record<string, unknown> = {

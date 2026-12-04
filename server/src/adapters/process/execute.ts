@@ -1,6 +1,6 @@
-import { mkdtemp, writeFile, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { writeFile, rm } from "node:fs/promises";
 import { join } from "node:path";
+import { makeTempDirPath } from "@tickernelz/wardmote-adapter-utils/temp-space";
 import type { AdapterExecutionContext, AdapterExecutionResult } from "../types.js";
 import {
   asString,
@@ -87,7 +87,7 @@ async function executeProcess(ctx: AdapterExecutionContext): Promise<AdapterExec
   let proc: Awaited<ReturnType<typeof runChildProcess>>;
   try {
     if (typeof instructions.text === "string" && instructions.text) {
-      instructionsDirectory = await mkdtemp(join(tmpdir(), "wardmote-connection-instructions-"));
+      instructionsDirectory = await makeTempDirPath("wardmote-connection-instructions-");
       const instructionsFile = join(instructionsDirectory, "instructions.json");
       await writeFile(instructionsFile, JSON.stringify(instructions), { mode: 0o600 });
       env.WARDMOTE_CONNECTION_INSTRUCTIONS_FILE = instructionsFile;

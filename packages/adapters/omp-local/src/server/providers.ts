@@ -1,10 +1,10 @@
 import { execFile, spawn, type ChildProcessByStdio } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import fs from "node:fs/promises";
-import os from "node:os";
 import path from "node:path";
 import type { Readable, Writable } from "node:stream";
 import { isMap, isSeq, parseDocument, YAMLMap, type Document } from "yaml";
+import { makeTempDirPath } from "@tickernelz/wardmote-adapter-utils/temp-space";
 import {
   OMP_CUSTOM_PROVIDER_MODEL_LIMIT,
   OMP_ENV_NAME_PATTERN,
@@ -480,7 +480,7 @@ function hasModelList(stdout: string): boolean {
 }
 
 export async function validateModelsYamlWithOmp(command: string, env: NodeJS.ProcessEnv, text: string): Promise<string[]> {
-  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "wardmote-models-check-"));
+  const dir = await makeTempDirPath("wardmote-models-check-");
   try {
     await fs.writeFile(path.join(dir, "models.yml"), text, { mode: 0o600 });
     const checkEnv: NodeJS.ProcessEnv = { ...env, PI_CODING_AGENT_DIR: dir };

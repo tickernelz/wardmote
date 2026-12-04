@@ -1,8 +1,8 @@
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
 import { promises as fs } from "node:fs";
 import http2 from "node:http2";
-import os from "node:os";
 import path from "node:path";
+import { makeTempDirPath } from "./temp-space.js";
 import type { Duplex } from "node:stream";
 import {
   decodeSandboxBridgeBody,
@@ -501,7 +501,7 @@ export function buildSandboxCallbackBridgeEnv(input: {
 }
 
 export async function createSandboxCallbackBridgeAsset(): Promise<SandboxCallbackBridgeAsset> {
-  const localDir = await fs.mkdtemp(path.join(os.tmpdir(), "wardmote-bridge-asset-"));
+  const localDir = await makeTempDirPath("wardmote-bridge-asset-");
   const entrypoint = path.join(localDir, SANDBOX_CALLBACK_BRIDGE_ENTRYPOINT);
   await fs.writeFile(entrypoint, getSandboxCallbackBridgeServerSource(), "utf8");
   return {

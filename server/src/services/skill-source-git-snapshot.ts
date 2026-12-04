@@ -1,7 +1,8 @@
 import { spawn } from 'node:child_process';
-import { chmod, mkdtemp, readdir, rm, stat } from 'node:fs/promises';
+import { chmod, readdir, rm, stat } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
+import { makeTempDirPath } from '@tickernelz/wardmote-adapter-utils/temp-space';
 import type { SkillSourceScanProgress } from '@tickernelz/wardmote-shared';
 import { parseGitHubSkillRepositoryUrl } from '@tickernelz/wardmote-shared';
 import { unprocessable } from '../errors.js';
@@ -210,7 +211,7 @@ export async function openGitSkillSnapshot(input: { repositoryUrl: string; ref: 
   activeDownloads++;
   let directory: string | undefined;
   try {
-    directory = await mkdtemp(path.join(os.tmpdir(), 'wardmote-skill-git-'));
+    directory = await makeTempDirPath('wardmote-skill-git-');
     await chmod(directory, 0o700);
     await runGit(directory, ['init', '--bare', '--quiet', '.'], '', options);
     if (!input.commitSha && !/^[a-f0-9]{40}$/i.test(input.ref)) await runGit(directory, ['check-ref-format', '--branch', input.ref], '', options);

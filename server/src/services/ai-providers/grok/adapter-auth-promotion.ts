@@ -1,7 +1,7 @@
-import { chmod, mkdir, mkdtemp, open, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdir, open, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
-import os from "node:os";
 import path from "node:path";
+import { makeTempDirPath } from "@tickernelz/wardmote-adapter-utils/temp-space";
 import { withDirectoryMergeLock } from "@tickernelz/wardmote-adapter-utils/workspace-restore-merge";
 import {
   grokHomeHasUsableAuth,
@@ -58,7 +58,7 @@ export async function checkStagedGrokCredentialReadiness(
   if (authBytes.length === 0) {
     return { ready: false, reason: "empty_credential" };
   }
-  const scratchHome = await mkdtemp(path.join(os.tmpdir(), "wardmote-grok-login-readiness-"));
+  const scratchHome = await makeTempDirPath("wardmote-grok-login-readiness-");
   try {
     await mkdir(scratchHome, { recursive: true, mode: READINESS_HOME_DIR_MODE });
     await writeFile(path.join(scratchHome, AUTH_FILE_NAME), authBytes, {

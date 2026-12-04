@@ -3974,7 +3974,14 @@ export function heartbeatService(
             cleanupPolicy: "terminal_run",
             marker: HEARTBEAT_RUN_SCRATCH_MARKER,
             tempKeysApplied: scratchEnv.tempKeysApplied,
+            fallback: runScratch.fallback,
           };
+          if (runScratch.fallback) {
+            logger.warn(
+              { runId: run.id, issueId, agentId: agent.id, scratchDir: runScratch.dir, reason: runScratch.fallback },
+              "system temp directory is short on space; heartbeat run scratch moved to the instance tmp directory",
+            );
+          }
         } catch (scratchPrepareError) {
           runScratch = null;
           delete context.wardmoteScratch;

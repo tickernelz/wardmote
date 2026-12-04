@@ -1,6 +1,7 @@
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { makeTempDirPath } from "@tickernelz/wardmote-adapter-utils/temp-space";
 import type { AdapterExecutionContext } from "@tickernelz/wardmote-adapter-utils";
 import { resolveWardmoteInstanceRootForAdapter } from "@tickernelz/wardmote-adapter-utils/server-utils";
 import { isCodexAuthCachePath, readSubscriptionAccountId } from "./codex-auth-cache.js";
@@ -551,9 +552,7 @@ export async function stageCodexHomeForSync(
   options: StageCodexHomeForSyncOptions = {},
 ): Promise<string> {
   const runIdPart = nonEmpty(options.runId ?? undefined);
-  const stagedHome = await fs.mkdtemp(
-    path.join(os.tmpdir(), `wardmote-codex-home-sync-${runIdPart ? `${runIdPart}-` : ""}`),
-  );
+  const stagedHome = await makeTempDirPath(`wardmote-codex-home-sync-${runIdPart ? `${runIdPart}-` : ""}`);
   try {
     for (const entry of CODEX_SYNC_ALLOWLIST) {
       await stageCodexHomeEntry(effectiveCodexHome, stagedHome, entry);

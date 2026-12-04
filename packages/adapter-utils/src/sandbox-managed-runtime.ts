@@ -5,9 +5,9 @@ import {
   createReadStream,
   promises as fs,
 } from "node:fs";
-import os from "node:os";
 import { workspacePaths, workspacePathMatcher, writeWorkspacePaths, isPathManifest, type WorkspacePaths } from "./workspace-manifest.js";
 import path from "node:path";
+import { makeTempDirPath } from "./temp-space.js";
 import { promisify } from "node:util";
 import {
   buildRemoteGitDeltaBundleScript,
@@ -716,7 +716,7 @@ export function sandboxExecutionSessionMatches(saved: unknown, current: SandboxR
 }
 
 async function withTempDir<T>(prefix: string, fn: (dir: string) => Promise<T>): Promise<T> {
-  const dir = await fs.mkdtemp(path.join(os.tmpdir(), prefix));
+  const dir = await makeTempDirPath(prefix);
   try {
     return await fn(dir);
   } finally {

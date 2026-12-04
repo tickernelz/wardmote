@@ -5,7 +5,7 @@ import { removeRuntimeSkillCache, resolveRuntimeSkillCache, runtimeSkillCacheSpe
 import { createHash, randomUUID } from "node:crypto";
 import { promises as fs } from "node:fs";
 import path from "node:path";
-import os from "node:os";
+import { makeTempDirPath } from "@tickernelz/wardmote-adapter-utils/temp-space";
 import { skillFileBytes, snapshotFile, assertSkillSnapshotPath } from "./skill-snapshot.js";
 import { fileURLToPath } from "node:url";
 import { and, asc, desc, eq, inArray, isNull, lt, sql } from "drizzle-orm";
@@ -2643,7 +2643,7 @@ async function auditInstalledSkillBytes(skill: CompanySkill): Promise<CompanySki
 
 /** Audit downloaded packages before they become installed company content. */
 export async function auditSkillSnapshot(files: CompanySkillVersionFileInventoryEntry[]) {
-  const root = await fs.mkdtemp(path.join(os.tmpdir(), "wardmote-skill-audit-"));
+  const root = await makeTempDirPath("wardmote-skill-audit-");
   try {
     for (const file of files) {
       const target = path.join(root, assertSkillSnapshotPath(file.path));

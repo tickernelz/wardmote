@@ -1,6 +1,6 @@
 import fs from "node:fs/promises";
-import os from "node:os";
 import path from "node:path";
+import { makeTempDirPath } from "@tickernelz/wardmote-adapter-utils/temp-space";
 import { resolveWardmoteInstanceRootForAdapter } from "@tickernelz/wardmote-adapter-utils/server-utils";
 
 // `GROK_HOME` replaces `~/.grok` and holds `auth.json` plus session history.
@@ -157,9 +157,7 @@ export async function stageGrokHomeForSync(
   options: StageGrokHomeForSyncOptions = {},
 ): Promise<string> {
   const runIdPart = nonEmpty(options.runId ?? undefined);
-  const stagedHome = await fs.mkdtemp(
-    path.join(os.tmpdir(), `wardmote-grok-home-sync-${runIdPart ? `${runIdPart}-` : ""}`),
-  );
+  const stagedHome = await makeTempDirPath(`wardmote-grok-home-sync-${runIdPart ? `${runIdPart}-` : ""}`);
   try {
     for (const entry of GROK_SYNC_ALLOWLIST) {
       const bytes = await readFileBytesIfPresent(path.join(effectiveGrokHome, entry));

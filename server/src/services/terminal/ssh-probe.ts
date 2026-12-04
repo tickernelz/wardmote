@@ -1,8 +1,8 @@
 import { execFile, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { promises as fs } from "node:fs";
-import os from "node:os";
 import path from "node:path";
+import { makeTempDirPath } from "@tickernelz/wardmote-adapter-utils/temp-space";
 import type {
   SshConfigHostSettings,
   SshConnectionTarget,
@@ -162,7 +162,7 @@ function parseKnownHostsLines(text: string): CapturedHostKey[] {
 }
 
 async function captureHostKeys(target: SshConnectionTarget, run: SshRunner): Promise<CapturedHostKey[]> {
-  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "wardmote-hostkey-"));
+  const dir = await makeTempDirPath("wardmote-hostkey-");
   const file = path.join(dir, "known_hosts");
   if (/\s/.test(file)) {
     await fs.rm(dir, { recursive: true, force: true });

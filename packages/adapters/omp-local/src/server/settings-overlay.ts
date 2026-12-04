@@ -1,11 +1,16 @@
 import fs from "node:fs/promises";
-import os from "node:os";
 import path from "node:path";
 import {
   type AdapterExecutionTarget,
   runAdapterExecutionTargetShellCommand,
 } from "@tickernelz/wardmote-adapter-utils/execution-target";
 import { asBoolean } from "@tickernelz/wardmote-adapter-utils/server-utils";
+import {
+  TempSpaceUnavailableError,
+  isTempSpaceError,
+  makeTempDir,
+  type TempDirOptions,
+} from "@tickernelz/wardmote-adapter-utils/temp-space";
 import { stringify as stringifyYaml } from "yaml";
 import { isWellFormedOmpSettingKey } from "@tickernelz/wardmote-shared";
 import { ompFallbackChain } from "./model-fallback.js";
@@ -118,13 +123,22 @@ export async function writeOmpSettingsOverlay(input: {
   env: Record<string, string>;
   timeoutSec: number;
   graceSec: number;
+  tempDirOptions?: TempDirOptions;
 }): Promise<OmpSettingsOverlay> {
   const content = renderOmpSettingsOverlay(input.config);
   if (!input.remote) {
-    const dir = await fs.mkdtemp(path.join(os.tmpdir(), "wardmote-omp-overlay-"));
-    await fs.chmod(dir, 0o700);
+    const { dir } = await makeTempDir(
+      "wardmote-omp-overlay-",
+      (candidate) => fs.writeFile(path.join(candidate, "config.yml"), content, { encoding: "utf8", mode: 0o600 }),
+      input.tempDirOptions,
+    ).catch((error: unknown) => {
+      if (!isTempSpaceError(error)) throw error;
+      throw new TempSpaceUnavailableError(
+        `No space left to write the OMP settings overlay: ${error instanceof Error ? error.message : String(error)}`,
+        { cause: error, providerWorkStarted: false },
+      );
+    });
     const file = path.join(dir, "config.yml");
-    await fs.writeFile(file, content, { encoding: "utf8", mode: 0o600 });
     return {
       path: file,
       cleanup: async () => {
