@@ -61,7 +61,7 @@ describe("heartbeat run scratch cleanup", () => {
     await expect(fs.stat(scratch.tempDir)).rejects.toMatchObject({ code: "ENOENT" });
   });
 
-  it("keeps scratch paths short enough for nested Chrome singleton sockets", async () => {
+  it("puts run scratch on disk and keeps the runtime temp dir short enough for nested Chrome singleton sockets", async () => {
     const previousTmpdir = process.env.TMPDIR;
     process.env.TMPDIR = "/tmp";
     try {
@@ -79,9 +79,10 @@ describe("heartbeat run scratch cleanup", () => {
         "SingletonSocket",
       );
 
-      expect(path.dirname(scratch.dir)).toBe("/tmp");
+      expect(path.dirname(scratch.dir)).toBe(resolveTempFallbackRoot());
+      expect(scratch.fallback).toBeNull();
       expect(path.basename(scratch.dir)).toMatch(/^pcr-5059b89f-[A-Za-z0-9]{6}$/);
-      expect(scratch.dir.length).toBeLessThanOrEqual(30);
+      expect(path.dirname(scratch.tempDir)).toBe("/tmp");
       expect(scratch.tempDir.length).toBeLessThanOrEqual(30);
       expect(Buffer.byteLength(chromeSocket) + 1).toBeLessThanOrEqual(108);
       expect(JSON.parse(await fs.readFile(scratch.markerPath, "utf8"))).toMatchObject({
