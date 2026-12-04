@@ -120,7 +120,7 @@ export async function makeTempDir(
   }
   const primaryRoot = path.resolve(options.primaryRoot ?? os.tmpdir());
   const fallbackRoot = path.resolve(options.fallbackRoot ?? resolveTempFallbackRoot(options.env));
-  let fallback: TempDirFallbackReason = "low_space";
+  let fallback: TempDirFallbackReason | null = primaryRoot === fallbackRoot ? null : "low_space";
   let primaryError: unknown = null;
   if (primaryRoot !== fallbackRoot) {
     const freeBytes = await readTempRootFreeBytes(primaryRoot);

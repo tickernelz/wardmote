@@ -392,6 +392,35 @@ A task whose session file is gone starts a fresh OMP session: the adapter tries
 without it, carrying the issue's continuation summary. A reopened old issue
 therefore starts from an empty transcript plus that summary.
 
+### Temporary space: run scratch and TMPDIR
+
+Every local run gets two temp dirs with a marker naming its run, company and
+instance. Since ZHA-9177 (2026-1205) `pcr-*` (the run scratch behind
+`WARDMOTE_RUN_SCRATCH_DIR`, `WARDMOTE_TASK_SCRATCH_DIR` and
+`WARDMOTE_SCRATCH_DIR`) lives on disk under `<WARDMOTE_HOME>/instances/<id>/tmp`,
+while `pctmp-*` stays in `os.tmpdir()` because `TMPDIR`, `TEMP` and `TMP` point
+at it and Chrome's singleton socket needs a short path.
+
+When the system temp dir is full (`ENOSPC`), over quota (`EDQUOT`) or read-only
+(`EROFS`), `makeTempDir` in `@tickernelz/wardmote-adapter-utils/temp-space`
+retries the directory, the OMP settings overlay and every other per-run temp dir
+under the instance tmp dir instead of failing the run. A run that still cannot
+get temp space ends as `scratch_unavailable` with `providerWorkStarted: false`,
+retries six times five minutes apart on its own lane, and does not spend the
+failure retry budget or block its issue.
+
+The temp space guard runs at startup and every `diskGuard.intervalMinutes`:
+
+| what | when |
+| --- | --- |
+| Sweep | Removes a marked run temp dir once its run in **this** instance is finished; a finished run whose process group is still alive keeps it for an hour, a marked dir whose run row is gone is removed after a day, and dirs of another instance or without a marker are never removed. |
+| Warning | `temp_space_low` banner and warning when the system temp dir is over `tempWarnUsedPercent` (70) used or under `tempWarnFreeGb` (4) free, capped at half of a small volume. |
+| Largest users | Measured once when space becomes low: the 10 largest entries, with the run, agent and issue named **to their own company only** (`instance.temp_space.low` activity and the `disk_space` notification); `/api/health` gets only level, bytes and counters, and a run over `tempRunMaxGb` (8) is flagged in its company's entry. |
+
+Agents are told to keep scratch and large artifacts under `WARDMOTE_RUN_SCRATCH_DIR`
+or `WARDMOTE_SCRATCH_DIR` and never to create directories or dumps directly
+under `/tmp`.
+
 ## 8. Running the test suite without touching the live instance
 
 The repository's own test helpers can install services, write to

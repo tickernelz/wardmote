@@ -3,6 +3,7 @@ import path from "node:path";
 import {
   isPathInsideTempRoots,
   makeTempDir,
+  resolveTempFallbackRoot,
   type TempDirFallbackReason,
   type TempDirOptions,
 } from "@tickernelz/wardmote-adapter-utils/temp-space";
@@ -108,7 +109,10 @@ export async function prepareHeartbeatRunScratch(input: {
   const serialized = `${JSON.stringify(metadata, null, 2)}\n`;
   const writeMarker = (dir: string) =>
     fs.writeFile(path.join(dir, HEARTBEAT_RUN_SCRATCH_MARKER), serialized, { mode: 0o600 });
-  const scratch = await makeTempDir(`${SCRATCH_DIR_PREFIX}${segment}-`, writeMarker, input.tempDirOptions);
+  const scratch = await makeTempDir(`${SCRATCH_DIR_PREFIX}${segment}-`, writeMarker, {
+    primaryRoot: resolveTempFallbackRoot(),
+    ...input.tempDirOptions,
+  });
   try {
     const temp = await makeTempDir(`${RUNTIME_TEMP_DIR_PREFIX}${segment}-`, writeMarker, input.tempDirOptions);
     return {
