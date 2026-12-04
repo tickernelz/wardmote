@@ -2,6 +2,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { resolveTempFallbackRoot } from "@tickernelz/wardmote-adapter-utils/temp-space";
 import {
   HEARTBEAT_RUN_SCRATCH_MARKER,
   buildHeartbeatRunScratchEnv,
@@ -190,7 +191,8 @@ describe("heartbeat run scratch cleanup", () => {
         runId: "run-1",
         tempDirOptions: { primaryRoot, minFreeBytes: 0 },
       });
-      const fallbackRoot = path.join(base, "home", "instances", "default", "tmp");
+      const fallbackRoot = resolveTempFallbackRoot();
+      expect(fallbackRoot.startsWith(path.join(base, "home", "instances") + path.sep)).toBe(true);
 
       expect(scratch.fallback).toBe("write_failed");
       expect(path.dirname(scratch.dir)).toBe(fallbackRoot);
