@@ -15,6 +15,13 @@ import { accountRunCost } from "../run-cost-accounting.js";
 import { isConversation, settleConversationTurn } from "../agent-conversations.js";
 import { legacyExecutionNeedsReconciliationWithEvidence } from "../legacy-execution-recovery.js";
 import { isWorkspaceGitScanError } from "../workspace-git-operation-scheduler.js";
+import { TEMP_SPACE_UNAVAILABLE_CODE, TempSpaceUnavailableError, isTempSpaceError } from "@tickernelz/wardmote-adapter-utils/temp-space";
+import {
+  SCRATCH_UNAVAILABLE_RETRY_DELAY_MS,
+  SCRATCH_UNAVAILABLE_RETRY_MAX_ATTEMPTS,
+  SCRATCH_UNAVAILABLE_RETRY_REASON,
+  SCRATCH_UNAVAILABLE_WAKE_REASON,
+} from "../../modules/run-dispatch/index.js";
 import { and, eq, sql } from "drizzle-orm";
 import { heartbeatRuns, issues, nativeRunFinalizations } from "@tickernelz/wardmote-db";
 import { HttpError } from "../../errors.js";
@@ -1097,6 +1104,18 @@ export function createHeartbeatRunCompletion(db: Db, dependencies: HeartbeatRunC
     });
   }
 
+  function scheduleScratchUnavailableRetry(
+    run: typeof heartbeatRuns.$inferSelect,
+    agent: Parameters<typeof scheduleBoundedRetryForRun>[1],
+  ) {
+    return scheduleBoundedRetryForRun(run, agent, {
+      retryReason: SCRATCH_UNAVAILABLE_RETRY_REASON,
+      wakeReason: SCRATCH_UNAVAILABLE_WAKE_REASON,
+      maxAttempts: SCRATCH_UNAVAILABLE_RETRY_MAX_ATTEMPTS,
+      delayMs: SCRATCH_UNAVAILABLE_RETRY_DELAY_MS,
+    });
+  }
+
   async function failRun(input: FailHeartbeatRunInput) {
     const { run, agent, issueId, issueRef, signal, output, session, readFailureReportSecrets, runId, err, identityRedactor, requiredWorkspaceRestoreEvidence,
       legacyAdapterEntered, goalCheckpointSession, previousSessionDisplayId, taskSession } = input;
@@ -1148,7 +1167,11 @@ export function createHeartbeatRunCompletion(db: Db, dependencies: HeartbeatRunC
       nonRetryablePreflightFailureCode(err) ??
       recordedResponsibleUserDenialCode ??
       nativeTerminalFailureCode ??
+      (isTempSpaceError(err) ? TEMP_SPACE_UNAVAILABLE_CODE : null) ??
       "adapter_failed";
+    const providerWorkNotStarted =
+      (!legacyAdapterEntered && run.runtimeMode !== "native") ||
+      (err instanceof TempSpaceUnavailableError && err.providerWorkStarted === false);
     logger.error({ err: identityRedactor.redact({ message: err instanceof Error ? err.message : String(err), stack: err instanceof Error ? err.stack : undefined }), runId }, "heartbeat execution failed");
 
     let logSummary: {
@@ -1193,7 +1216,7 @@ export function createHeartbeatRunCompletion(db: Db, dependencies: HeartbeatRunC
           ...(workspaceValidationFailure?.resultJson ??
             configurationIncompleteFailure?.resultJson ??
             {}),
-          ...(!legacyAdapterEntered && run.runtimeMode !== "native"
+          ...(providerWorkNotStarted
             ? {
                 executionRecovery: {
                   kind: "bootstrap",
@@ -1262,10 +1285,14 @@ export function createHeartbeatRunCompletion(db: Db, dependencies: HeartbeatRunC
       ) {
         await finalizeIssueCommentPolicy(livenessRun, agent);
       }
-      await scheduleInteractionContinuationInfrastructureRetryIfEligible(
-        livenessRun,
-        agent,
-      );
+      if (!stoppedDuringFailure && livenessRun.errorCode === TEMP_SPACE_UNAVAILABLE_CODE) {
+        await scheduleScratchUnavailableRetry(livenessRun, agent);
+      } else {
+        await scheduleInteractionContinuationInfrastructureRetryIfEligible(
+          livenessRun,
+          agent,
+        );
+      }
       await releaseIssueExecutionAndPromote(livenessRun, {
         // Native recovery owns the original heartbeat run through
         // exhaustion. Once its durable coordinator has classified a
@@ -1374,6 +1401,7 @@ export function createHeartbeatRunCompletion(db: Db, dependencies: HeartbeatRunC
         : null) ??
       recordedResponsibleUserDenialCode ??
       nonRetryablePreflightCode ??
+      (isTempSpaceError(outerErr) ? TEMP_SPACE_UNAVAILABLE_CODE : null) ??
       "setup_failed";
     logger.error(
       { err: identityRedactor.redact({ message: outerErr instanceof Error ? outerErr.message : String(outerErr), stack: outerErr instanceof Error ? outerErr.stack : undefined }), runId },
@@ -1498,9 +1526,11 @@ export function createHeartbeatRunCompletion(db: Db, dependencies: HeartbeatRunC
         // No provider work began. Retry temporary host scan failures with
         // the existing durable failure budget, before releasing execution.
         // Generic recovery must not grant a second budget on exhaustion.
-        await (isTransientWorkspaceGitScanCode(livenessRun.errorCode)
-          ? scheduleBoundedRetryForRun(livenessRun, failedAgent)
-          : scheduleInteractionContinuationInfrastructureRetryIfEligible(livenessRun, failedAgent)
+        await (livenessRun.errorCode === TEMP_SPACE_UNAVAILABLE_CODE
+          ? scheduleScratchUnavailableRetry(livenessRun, failedAgent)
+          : isTransientWorkspaceGitScanCode(livenessRun.errorCode)
+            ? scheduleBoundedRetryForRun(livenessRun, failedAgent)
+            : scheduleInteractionContinuationInfrastructureRetryIfEligible(livenessRun, failedAgent)
         ).catch((retryError) => {
           logger.warn(
             { err: retryError, runId: livenessRun.id },

@@ -11,6 +11,7 @@ import {
   ensurePathInEnv,
   runChildProcess,
 } from "@tickernelz/wardmote-adapter-utils/server-utils";
+import { makeTempDirPath } from "@tickernelz/wardmote-adapter-utils/temp-space";
 import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
 import { listOmpModels } from "./models.js";
 import { normalizeOmpProfile, resolveOmpProfile } from "./profile.js";
@@ -745,7 +746,7 @@ export async function prepareOmpRuntimeConfig(
   }
 
   const notes: string[] = [];
-  const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), "wardmote-omp-agent-"));
+  const tempDir = await makeTempDirPath("wardmote-omp-agent-");
   await fs.chmod(tempDir, 0o700);
   let cleaned = false;
   const materializationEnv = { ...stringEnv(process.env), ...selection.env };

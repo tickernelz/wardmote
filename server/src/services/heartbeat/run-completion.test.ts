@@ -12,6 +12,7 @@ import { createHeartbeatRunPreparation, ConfigurationIncompleteFailure } from ".
 import { createHeartbeatRunState, getAdapterSessionCodec } from "./run-state.js";
 import { buildEffectiveRunSessionConfigMetadata } from "./workspaces.js";
 import { LegacyControllerLeaseLostError } from "../legacy-controller-lease.js";
+import { TempSpaceUnavailableError } from "@tickernelz/wardmote-adapter-utils/temp-space";
 import { createHeartbeatRunCompletion, type CompleteHeartbeatRunInput, type FailHeartbeatRunInput, type HeartbeatRunCompletionDependencies } from "./run-completion.js";
 import { resumeIssuesBlockedByPromptTooLong } from "./provider-request-rejection.js";
 
@@ -418,6 +419,34 @@ describe.skipIf(!support.supported)("heartbeat run completion boundary", () => {
       configurationIncomplete: { reason: "workspace_base_ref_unresolved", requestedRef: "main", defaultBranch: "master", attemptedRefs: ["origin/main"], fingerprint: "workspace_base_ref:origin/main" },
       executionRecovery: { kind: "bootstrap", providerWorkStarted: false },
     } });
+  });
+
+  it("records a pre-provider temp-space failure as scratch_unavailable on its own retry lane", async () => {
+    const f = await fixture();
+    await f.completion.failRun(f.failure(new TempSpaceUnavailableError("no space for the OMP overlay", { providerWorkStarted: false })));
+    expect(await read(f.run.id)).toMatchObject({ status: "failed", errorCode: "scratch_unavailable",
+      resultJson: { executionRecovery: { kind: "bootstrap", providerWorkStarted: false } } });
+    expect(f.deps.scheduleBoundedRetryForRun).toHaveBeenCalledWith(expect.objectContaining({ id: f.run.id }), expect.anything(),
+      expect.objectContaining({ retryReason: "scratch_unavailable", wakeReason: "scratch_unavailable_retry", maxAttempts: 6 }));
+    expect(f.deps.scheduleInteractionContinuationInfrastructureRetryIfEligible).not.toHaveBeenCalled();
+  });
+
+  it("keeps an unrelated adapter failure on the generic adapter_failed path", async () => {
+    const f = await fixture();
+    await f.completion.failRun(f.failure(new Error("model overloaded")));
+    expect((await read(f.run.id)).errorCode).toBe("adapter_failed");
+    expect(f.deps.scheduleBoundedRetryForRun).not.toHaveBeenCalled();
+    expect(f.deps.scheduleInteractionContinuationInfrastructureRetryIfEligible).toHaveBeenCalledOnce();
+  });
+
+  it("retries an EDQUOT setup failure on the temp-space lane instead of failing setup", async () => {
+    const f = await fixture();
+    f.deps.scheduleBoundedRetryForRun.mockResolvedValue({ outcome: "scheduled" } as Awaited<ReturnType<Dependencies["scheduleBoundedRetryForRun"]>>);
+    await f.completion.failRunSetup(f.setup(Object.assign(new Error("Unknown system error -122, write"), { errno: -122 })));
+    expect(await read(f.run.id)).toMatchObject({ status: "failed", errorCode: "scratch_unavailable",
+      resultJson: { executionRecovery: { kind: "bootstrap", providerWorkStarted: false } } });
+    expect(f.deps.scheduleBoundedRetryForRun).toHaveBeenCalledWith(expect.objectContaining({ id: f.run.id }), expect.anything(),
+      expect.objectContaining({ retryReason: "scratch_unavailable" }));
   });
 
   it("leaves a winning terminal outcome and agent state untouched after a late setup error", async () => {

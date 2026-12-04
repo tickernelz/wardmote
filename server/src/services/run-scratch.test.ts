@@ -1,7 +1,7 @@
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   HEARTBEAT_RUN_SCRATCH_MARKER,
   buildHeartbeatRunScratchEnv,
@@ -166,5 +166,43 @@ describe("heartbeat run scratch cleanup", () => {
     expect(path.dirname(runtimeTemp)).toBe(scratch.tempDir);
     await expect(fs.readFile(path.join(runtimeTemp, "output"), "utf8")).resolves.toBe("final output");
     expect(scratch.tempDir.startsWith(scratch.dir + path.sep)).toBe(false);
+  });
+
+  it("falls back to the instance tmp dir when the tmpfs marker write hits EDQUOT and still cleans it up", async () => {
+    const base = await fs.mkdtemp(path.join(os.tmpdir(), "run-scratch-edquot-"));
+    cleanupDirs.add(base);
+    const primaryRoot = path.join(base, "tmpfs");
+    await fs.mkdir(primaryRoot);
+    const previousHome = process.env.WARDMOTE_HOME;
+    process.env.WARDMOTE_HOME = path.join(base, "home");
+    const originalWriteFile = fs.writeFile;
+    vi.spyOn(fs, "writeFile").mockImplementation((async (...args: Parameters<typeof fs.writeFile>) => {
+      if (String(args[0]).startsWith(primaryRoot + path.sep)) {
+        throw Object.assign(new Error("Unknown system error -122, write"), { errno: -122, code: "Unknown system error -122" });
+      }
+      return originalWriteFile.apply(fs, args);
+    }) as typeof fs.writeFile);
+    try {
+      const scratch = await prepareHeartbeatRunScratch({
+        companyId: "company-1",
+        agentId: "agent-1",
+        runId: "run-1",
+        tempDirOptions: { primaryRoot, minFreeBytes: 0 },
+      });
+      const fallbackRoot = path.join(base, "home", "instances", "default", "tmp");
+
+      expect(scratch.fallback).toBe("write_failed");
+      expect(path.dirname(scratch.dir)).toBe(fallbackRoot);
+      expect(path.dirname(scratch.tempDir)).toBe(fallbackRoot);
+      expect(JSON.parse(await fs.readFile(scratch.markerPath, "utf8"))).toMatchObject({ runId: "run-1" });
+      await expect(fs.readdir(primaryRoot)).resolves.toEqual([]);
+
+      await expect(cleanupHeartbeatRunScratch({ scratch })).resolves.toEqual({ removed: true, dir: scratch.dir });
+      await expect(fs.readdir(fallbackRoot)).resolves.toEqual([]);
+    } finally {
+      vi.restoreAllMocks();
+      if (previousHome === undefined) delete process.env.WARDMOTE_HOME;
+      else process.env.WARDMOTE_HOME = previousHome;
+    }
   });
 });

@@ -1,8 +1,8 @@
 import { createHash } from "node:crypto";
 import { constants, promises as fs } from "node:fs";
 import nodeFs from "node:fs";
-import os from "node:os";
 import path from "node:path";
+import { makeTempDirPath } from "./temp-space.js";
 import { DatabaseSync, type StatementSync } from "node:sqlite";
 
 // Limits apply to one record and to SQLite's page cache, never to the list.
@@ -124,7 +124,7 @@ export class WorkspaceManifestMap<T> {
 }
 
 export async function createWorkspaceManifest(prefix = "wardmote-workspace-manifest-"): Promise<WorkspaceManifestWriter> {
-  const directory = await fs.mkdtemp(path.join(os.tmpdir(), prefix));
+  const directory = await makeTempDirPath(prefix);
   try { return new WorkspaceManifestWriter(path.join(directory, "paths.sqlite")); }
   catch (error) { await fs.rm(directory, { recursive: true, force: true }); throw error; }
 }

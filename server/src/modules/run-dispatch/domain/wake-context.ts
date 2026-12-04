@@ -18,6 +18,10 @@ function readNonEmptyString(value: unknown): string | null {
 export const MAX_TURN_CONTINUATION_RETRY_REASON = "max_turns_continuation";
 export const WORKSPACE_BUSY_RETRY_REASON = "workspace_busy";
 export const AI_CONNECTION_BUSY_RETRY_REASON = "ai_connection_busy";
+export const SCRATCH_UNAVAILABLE_RETRY_REASON = "scratch_unavailable";
+export const SCRATCH_UNAVAILABLE_WAKE_REASON = "scratch_unavailable_retry";
+export const SCRATCH_UNAVAILABLE_RETRY_MAX_ATTEMPTS = 6;
+export const SCRATCH_UNAVAILABLE_RETRY_DELAY_MS = 5 * 60 * 1000;
 export const INTERACTION_CONTINUATION_INFRA_RETRY_REASON = "interaction_continuation_infra_retry";
 export const INTERACTION_CONTINUATION_INFRA_WAKE_REASON = "interaction_continuation_infra_retry";
 export const WAKE_COMMENT_IDS_KEY = "wakeCommentIds";

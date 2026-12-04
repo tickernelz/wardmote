@@ -585,6 +585,7 @@ function isTerminalIssueRun(latestRun: LatestIssueRun) {
 
 const TRANSIENT_INFRA_CONTINUATION_ERROR_CODES = new Set<string>([
   "adapter_failed",
+  "scratch_unavailable",
   "codex_transient_upstream",
   "codex_harness_crash",
   "claude_transient_upstream",

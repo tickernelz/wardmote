@@ -1,6 +1,6 @@
 import fs from "node:fs/promises";
-import os from "node:os";
 import path from "node:path";
+import { makeTempDirPath } from "./temp-space.js";
 import {
   type AdapterExecutionTarget,
   runAdapterExecutionTargetShellCommand,
@@ -102,7 +102,7 @@ export async function writeWardmoteMcpMount(input: {
 }): Promise<WardmoteMcpMount> {
   const mode = input.mode ?? 0o600;
   if (!input.remote) {
-    const dir = await fs.mkdtemp(path.join(os.tmpdir(), input.localPrefix));
+    const dir = await makeTempDirPath(input.localPrefix);
     await fs.chmod(dir, 0o700);
     const filePath = path.join(dir, input.fileName);
     await fs.writeFile(filePath, input.content, { encoding: "utf8", mode });

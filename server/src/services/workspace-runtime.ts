@@ -2,9 +2,9 @@ import { execFile, spawn, type ChildProcess } from "node:child_process";
 import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync } from "node:fs";
 import fs from "node:fs/promises";
 import net from "node:net";
-import os from "node:os";
 import { createHash, randomUUID } from "node:crypto";
 import path from "node:path";
+import { makeTempDirPath } from "@tickernelz/wardmote-adapter-utils/temp-space";
 import { setTimeout as delay } from "node:timers/promises";
 import type { AdapterRuntimeServiceReport } from "@tickernelz/wardmote-adapter-utils";
 import type { Db } from "@tickernelz/wardmote-db";
@@ -4044,7 +4044,7 @@ async function deleteGitBranchAtVerifiedTip(input: {
   const commonDir = path.isAbsolute(commonDirRaw)
     ? commonDirRaw
     : path.resolve(input.repoRoot, commonDirRaw);
-  const detachedGitDir = await fs.mkdtemp(path.join(os.tmpdir(), "wardmote-branch-delete-"));
+  const detachedGitDir = await makeTempDirPath("wardmote-branch-delete-");
   const detachedWorktree = `${detachedGitDir}-worktree`;
 
   try {

@@ -4,6 +4,7 @@ import { constants as fsConstants, createReadStream, createWriteStream, promises
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
+import { makeTempDirPath } from "./temp-space.js";
 import { Transform } from "node:stream";
 import type { CommandManagedRuntimeRunner } from "./command-managed-runtime.js";
 import {
@@ -360,7 +361,7 @@ async function withTempFile(
   contents: string,
   mode: number,
 ): Promise<{ path: string; cleanup: () => Promise<void> }> {
-  const dir = await fs.mkdtemp(path.join(os.tmpdir(), prefix));
+  const dir = await makeTempDirPath(prefix);
   const filePath = path.join(dir, "payload");
   const normalizedContents = contents.endsWith("\n") ? contents : `${contents}\n`;
   await fs.writeFile(filePath, normalizedContents, { mode, encoding: "utf8" });
@@ -767,7 +768,7 @@ async function importGitWorkspaceToSsh(input: {
   snapshot: LocalGitWorkspaceSnapshot;
   onProgress?: RuntimeProgressSink;
 }): Promise<void> {
-  const bundleDir = await fs.mkdtemp(path.join(os.tmpdir(), "wardmote-ssh-bundle-"));
+  const bundleDir = await makeTempDirPath("wardmote-ssh-bundle-");
   const bundlePath = path.join(bundleDir, "workspace.bundle");
   // Per-import unique ref so concurrent imports against the same local repo
   // can't race on `update-ref` between this run's update and bundle create.
@@ -852,7 +853,7 @@ async function exportGitWorkspaceFromSsh(input: {
   resetLocalWorkspace?: boolean;
   onProgress?: RuntimeProgressSink;
 }): Promise<string> {
-  const bundleDir = await fs.mkdtemp(path.join(os.tmpdir(), "wardmote-ssh-bundle-"));
+  const bundleDir = await makeTempDirPath("wardmote-ssh-bundle-");
   const bundlePath = path.join(bundleDir, "workspace.bundle");
   const importedRef = input.importedRef ?? `refs/wardmote/ssh-sync/imported/${randomUUID()}`;
 
@@ -1510,7 +1511,7 @@ export async function syncDirectoryFromSsh(input: {
   progressLabel?: string;
 }): Promise<void> {
   const auth = await createSshAuthArgs(input.spec);
-  const stagingDir = await fs.mkdtemp(path.join(os.tmpdir(), "wardmote-ssh-sync-back-"));
+  const stagingDir = await makeTempDirPath("wardmote-ssh-sync-back-");
   const remoteTarScript = [
     `cd ${shellQuote(input.remoteDir)}`,
     `tar ${[...tarExcludeArgs(input.exclude).map(shellQuote), "-cf", "-", "."].join(" ")}`,
@@ -1738,7 +1739,7 @@ async function restoreWorkspaceRootFromSsh(input: {
 }): Promise<void> {
   const remoteDir = input.remoteDir;
   if (input.baselineSnapshot) {
-    const stagingDir = await fs.mkdtemp(path.join(os.tmpdir(), "wardmote-ssh-sync-back-"));
+    const stagingDir = await makeTempDirPath("wardmote-ssh-sync-back-");
     const importedRef = input.restoreGitHistory
       ? `refs/wardmote/ssh-sync/imported/${randomUUID()}`
       : null;

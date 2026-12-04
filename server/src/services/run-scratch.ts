@@ -1,6 +1,11 @@
 import fs from "node:fs/promises";
-import os from "node:os";
 import path from "node:path";
+import {
+  isPathInsideTempRoots,
+  makeTempDir,
+  type TempDirFallbackReason,
+  type TempDirOptions,
+} from "@tickernelz/wardmote-adapter-utils/temp-space";
 
 export const HEARTBEAT_RUN_SCRATCH_MARKER = ".wardmote-run-scratch.json";
 
@@ -19,6 +24,7 @@ export interface HeartbeatRunScratch {
   tempDir: string;
   markerPath: string;
   metadata: HeartbeatRunScratchMetadata;
+  fallback: TempDirFallbackReason | null;
 }
 
 export interface HeartbeatRunScratchEnvResult {
@@ -42,11 +48,6 @@ function runPathSegment(runId: string): string {
     .replace(/[^a-z0-9]+/g, "")
     .slice(0, RUN_SEGMENT_CHARS);
   return normalized || "run";
-}
-
-function isPathInside(parent: string, child: string): boolean {
-  const relative = path.relative(parent, child);
-  return relative === "" || (!relative.startsWith("..") && !path.isAbsolute(relative));
 }
 
 async function readMarker(markerPath: string): Promise<HeartbeatRunScratchMetadata | null> {
@@ -84,11 +85,9 @@ export async function prepareHeartbeatRunScratch(input: {
   issueId?: string | null;
   issueIdentifier?: string | null;
   now?: Date;
+  tempDirOptions?: TempDirOptions;
 }): Promise<HeartbeatRunScratch> {
   const segment = runPathSegment(input.runId);
-  const dir = await fs.mkdtemp(path.join(os.tmpdir(), `${SCRATCH_DIR_PREFIX}${segment}-`));
-  const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), `${RUNTIME_TEMP_DIR_PREFIX}${segment}-`));
-  const markerPath = path.join(dir, HEARTBEAT_RUN_SCRATCH_MARKER);
   const metadata: HeartbeatRunScratchMetadata = {
     version: 1,
     companyId: input.companyId,
@@ -99,11 +98,22 @@ export async function prepareHeartbeatRunScratch(input: {
     createdAt: (input.now ?? new Date()).toISOString(),
   };
   const serialized = `${JSON.stringify(metadata, null, 2)}\n`;
-  await Promise.all([
-    fs.writeFile(markerPath, serialized, { mode: 0o600 }),
-    fs.writeFile(path.join(tempDir, HEARTBEAT_RUN_SCRATCH_MARKER), serialized, { mode: 0o600 }),
-  ]);
-  return { dir, tempDir, markerPath, metadata };
+  const writeMarker = (dir: string) =>
+    fs.writeFile(path.join(dir, HEARTBEAT_RUN_SCRATCH_MARKER), serialized, { mode: 0o600 });
+  const scratch = await makeTempDir(`${SCRATCH_DIR_PREFIX}${segment}-`, writeMarker, input.tempDirOptions);
+  try {
+    const temp = await makeTempDir(`${RUNTIME_TEMP_DIR_PREFIX}${segment}-`, writeMarker, input.tempDirOptions);
+    return {
+      dir: scratch.dir,
+      tempDir: temp.dir,
+      markerPath: path.join(scratch.dir, HEARTBEAT_RUN_SCRATCH_MARKER),
+      metadata,
+      fallback: scratch.fallback ?? temp.fallback,
+    };
+  } catch (error) {
+    await fs.rm(scratch.dir, { recursive: true, force: true }).catch(() => undefined);
+    throw error;
+  }
 }
 
 export function buildHeartbeatRunScratchEnv(
@@ -131,9 +141,8 @@ async function removeOwnedScratchDir(input: {
   ownedBy: HeartbeatRunScratchMetadata;
   prefixes: readonly string[];
 }): Promise<"removed" | "missing" | "unmarked" | "owner_mismatch"> {
-  const tmpRoot = path.resolve(os.tmpdir());
   const dir = path.resolve(input.dir);
-  if (!isPathInside(tmpRoot, dir)) return "unmarked";
+  if (!isPathInsideTempRoots(dir)) return "unmarked";
   const name = path.basename(dir);
   if (!input.prefixes.some((prefix) => name.startsWith(prefix))) return "unmarked";
   try {

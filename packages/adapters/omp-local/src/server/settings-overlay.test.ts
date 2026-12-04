@@ -160,4 +160,73 @@ describe("OMP settings overlay", () => {
     expect(written).toEqual(parseYaml(renderOmpSettingsOverlay(config)));
     expect(runShellMock).not.toHaveBeenCalled();
   });
+
+  it("moves the local overlay to the fallback root when the system temp dir hits EDQUOT", async () => {
+    const base = await fs.mkdtemp(path.join(os.tmpdir(), "omp-overlay-edquot-"));
+    const primaryRoot = path.join(base, "tmpfs");
+    const fallbackRoot = path.join(base, "fallback");
+    await fs.mkdir(primaryRoot);
+    const originalWriteFile = fs.writeFile;
+    vi.spyOn(fs, "writeFile").mockImplementation((async (...args: Parameters<typeof fs.writeFile>) => {
+      if (String(args[0]).startsWith(primaryRoot + path.sep)) {
+        throw Object.assign(new Error("Unknown system error -122, write"), { errno: -122, code: "Unknown system error -122" });
+      }
+      return originalWriteFile.apply(fs, args);
+    }) as typeof fs.writeFile);
+    try {
+      const config = { advisor: true };
+      const overlay = await writeOmpSettingsOverlay({
+        runId: "run-local",
+        target: null,
+        remote: false,
+        config,
+        remoteRootDir: null,
+        cwd: base,
+        env: {},
+        timeoutSec: 30,
+        graceSec: 5,
+        tempDirOptions: { primaryRoot, fallbackRoot, minFreeBytes: 0 },
+      });
+
+      expect(path.dirname(path.dirname(overlay.path))).toBe(fallbackRoot);
+      expect(parseYaml(await fs.readFile(overlay.path, "utf8"))).toEqual(parseYaml(renderOmpSettingsOverlay(config)));
+      await expect(fs.readdir(primaryRoot)).resolves.toEqual([]);
+      await overlay.cleanup();
+      await expect(fs.readdir(fallbackRoot)).resolves.toEqual([]);
+    } finally {
+      vi.restoreAllMocks();
+      await fs.rm(base, { recursive: true, force: true });
+    }
+  });
+
+  it("reports scratch_unavailable before OMP starts when every temp root is out of space", async () => {
+    const base = await fs.mkdtemp(path.join(os.tmpdir(), "omp-overlay-enospc-"));
+    const originalWriteFile = fs.writeFile;
+    vi.spyOn(fs, "writeFile").mockImplementation((async (...args: Parameters<typeof fs.writeFile>) => {
+      if (String(args[0]).startsWith(base + path.sep)) {
+        throw Object.assign(new Error("ENOSPC: no space left on device, write"), { errno: -28, code: "ENOSPC" });
+      }
+      return originalWriteFile.apply(fs, args);
+    }) as typeof fs.writeFile);
+    try {
+      await fs.mkdir(path.join(base, "tmpfs"));
+      const error = await writeOmpSettingsOverlay({
+        runId: "run-local",
+        target: null,
+        remote: false,
+        config: {},
+        remoteRootDir: null,
+        cwd: base,
+        env: {},
+        timeoutSec: 30,
+        graceSec: 5,
+        tempDirOptions: { primaryRoot: path.join(base, "tmpfs"), fallbackRoot: path.join(base, "fallback"), minFreeBytes: 0 },
+      }).catch((caught: unknown) => caught);
+
+      expect(error).toMatchObject({ code: "scratch_unavailable", providerWorkStarted: false });
+    } finally {
+      vi.restoreAllMocks();
+      await fs.rm(base, { recursive: true, force: true });
+    }
+  });
 });

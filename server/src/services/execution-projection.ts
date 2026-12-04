@@ -276,6 +276,10 @@ export function projectExecution(
     projection.nextAction = "Waiting for the AI subscription's current execution to finish; the scheduled check will revalidate access.";
     return set("retry_scheduled", "Waiting for AI subscription");
   }
+  if (run.status === "scheduled_retry" && run.scheduledRetryReason === "scratch_unavailable") {
+    projection.nextAction = "Waiting for temporary disk space; the scheduled retry prepares a fresh scratch directory.";
+    return set("retry_scheduled", "Waiting for temporary disk space");
+  }
   if (run.status === "scheduled_retry" && run.scheduledRetryReason === "workspace_busy") {
     projection.nextAction = "Waiting for the live workspace holder to finish; the scheduled check will revalidate ownership.";
     return set("retry_scheduled", "Waiting for workspace");

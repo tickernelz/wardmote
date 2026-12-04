@@ -1,7 +1,7 @@
 import { promises as fs } from "node:fs";
 import { randomUUID } from "node:crypto";
-import os from "node:os";
 import path from "node:path";
+import { makeTempDirPath } from "./temp-space.js";
 import {
   createTarballFromDirectory,
   prepareSandboxManagedRuntime,
@@ -433,7 +433,7 @@ export function createCommandManagedRuntimeClient(input: {
   // rides the shared `execute` seam.
   const fallbackSyncIn = async (operations: SandboxSyncOperation[]): Promise<SandboxSyncResult> => {
     const resultOperations: SandboxSyncResult["operations"] = [];
-    const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), "wardmote-syncin-fallback-"));
+    const tempDir = await makeTempDirPath("wardmote-syncin-fallback-");
     try {
       for (const operation of operations) {
         let filesTransferred = 0;
