@@ -415,7 +415,7 @@ The temp space guard runs at startup and every `diskGuard.intervalMinutes`:
 | --- | --- |
 | Sweep | Removes a marked run temp dir once its run in **this** instance is finished; a finished run whose process group is still alive keeps it for an hour, a marked dir whose run row is gone is removed after a day, and dirs of another instance or without a marker are never removed. |
 | Warning | `temp_space_low` banner and warning when the system temp dir is over `tempWarnUsedPercent` (70) used or under `tempWarnFreeGb` (4) free, capped at half of a small volume. |
-| Largest users | At most once per `tempSweepIntervalMinutes` while space is low: the 10 largest entries, with the run, agent and issue named **to their own company only** (`instance.temp_space.low` activity and the `disk_space` notification); `/api/health` gets only level, bytes and counters, and a run over `tempRunMaxGb` (8) is flagged in its company's entry. |
+| Largest users | Measured once when space becomes low: the 10 largest entries, with the run, agent and issue named **to their own company only** (`instance.temp_space.low` activity and the `disk_space` notification); `/api/health` gets only level, bytes and counters, and a run over `tempRunMaxGb` (8) is flagged in its company's entry. |
 
 Agents are told to keep scratch and large artifacts under `WARDMOTE_RUN_SCRATCH_DIR`
 or `WARDMOTE_SCRATCH_DIR` and never to create directories or dumps directly
