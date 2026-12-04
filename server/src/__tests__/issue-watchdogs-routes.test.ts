@@ -520,6 +520,96 @@ describeEmbeddedPostgres("issue watchdog routes", () => {
     expect(allowedChild.body.parentId).toBe(watchedChildId);
   });
 
+  it("does not serialize a watchdog follow-up behind the watchdog issue under the watched source", async () => {
+    const companyId = await seedCompany();
+    const watchdogAgentId = await seedAgent(companyId, { name: "Source Watchdog" });
+    const watchedRootId = await seedIssue(companyId, { title: "Watched root", identifier: "WDOG-ROOT" });
+    const watchdogIssueId = await seedIssue(companyId, {
+      title: "Watchdog issue",
+      parentId: watchedRootId,
+      assigneeAgentId: watchdogAgentId,
+      originKind: "task_watchdog",
+      originId: watchedRootId,
+      status: "in_progress",
+    });
+    const runId = await seedWatchdogRun({
+      companyId,
+      watchdogAgentId,
+      watchedIssueId: watchedRootId,
+      watchdogIssueId,
+    });
+    const app = createApp(companyId, {
+      type: "agent",
+      agentId: watchdogAgentId,
+      companyId,
+      runId,
+      source: "agent_jwt",
+    });
+
+    const res = await request(app)
+      .post(`/api/issues/${watchedRootId}/children`)
+      .send({ title: "Watchdog follow-up", description: "Review the fix.", status: "todo" });
+
+    expect(res.status, JSON.stringify(res.body)).toBe(201);
+    const children = await db
+      .select({ id: issues.id, status: issues.status, blockedReason: issues.blockedReason })
+      .from(issues)
+      .where(and(eq(issues.companyId, companyId), eq(issues.title, "Watchdog follow-up")));
+    expect(children).toEqual([{ id: res.body.id, status: "todo", blockedReason: null }]);
+    const watchdogBlockers = await db
+      .select({ blockerIssueId: issueRelations.issueId })
+      .from(issueRelations)
+      .where(eq(issueRelations.relatedIssueId, watchdogIssueId));
+    expect(watchdogBlockers).toEqual([{ blockerIssueId: res.body.id }]);
+  });
+
+  it("leaves no child behind when the parent blocker is rejected", async () => {
+    const companyId = await seedCompany();
+    const parentId = await seedIssue(companyId, { title: "Parent" });
+    const app = createApp(companyId);
+
+    const res = await request(app)
+      .post(`/api/issues/${parentId}/children`)
+      .send({
+        title: "Cyclic child",
+        status: "todo",
+        blockedByIssueIds: [parentId],
+        blockParentUntilDone: true,
+      });
+
+    expect(res.status, JSON.stringify(res.body)).toBe(422);
+    const children = await db
+      .select({ id: issues.id })
+      .from(issues)
+      .where(and(eq(issues.companyId, companyId), eq(issues.title, "Cyclic child")));
+    expect(children).toEqual([]);
+  });
+
+  it("records why a created issue starts blocked and rejects a blocked create without a blocker", async () => {
+    const companyId = await seedCompany();
+    const blockerId = await seedIssue(companyId, { title: "Blocker", identifier: "WDOG-7" });
+    const app = createApp(companyId);
+
+    const blocked = await request(app)
+      .post(`/api/companies/${companyId}/issues`)
+      .send({ title: "Waits on blocker", status: "blocked", blockedByIssueIds: [blockerId] });
+    expect(blocked.status, JSON.stringify(blocked.body)).toBe(201);
+    expect(blocked.body.blockedReason).toMatchObject({
+      reason: "Waiting on WDOG-7 to finish.",
+      decisionId: null,
+    });
+
+    const unexplained = await request(app)
+      .post(`/api/companies/${companyId}/issues`)
+      .send({ title: "Blocked by nothing", status: "blocked" });
+    expect(unexplained.status, JSON.stringify(unexplained.body)).toBe(422);
+    const rows = await db
+      .select({ id: issues.id })
+      .from(issues)
+      .where(and(eq(issues.companyId, companyId), eq(issues.title, "Blocked by nothing")));
+    expect(rows).toEqual([]);
+  });
+
   it("routes watchdog-discovered product bugs outside the watched source tree with evidence links", async () => {
     const companyId = await seedCompany();
     const watchdogAgentId = await seedAgent(companyId, { name: "Product Bug Watchdog" });

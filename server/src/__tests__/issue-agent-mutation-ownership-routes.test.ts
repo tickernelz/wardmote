@@ -3035,14 +3035,14 @@ describe("agent issue mutation checkout ownership", () => {
           payload: expect.objectContaining({ issueId: children[0]?.id }),
         }),
       );
-      expect(mockIssueService.update).toHaveBeenCalledWith(
+      expect(mockIssueService.update.mock.calls[0]?.slice(0, 2)).toEqual([
         watchdogReportIssueId,
         expect.objectContaining({
           status: "blocked",
           blockedByIssueIds: [children[0]?.id],
           actorAgentId: peerAgentId,
         }),
-      );
+      ]);
     });
 
     it("preserves normal accepted-plan decomposition parallel wakeups outside watchdog context", async () => {

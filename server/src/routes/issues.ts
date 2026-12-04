@@ -89,7 +89,7 @@ import {
 import { createHash, randomUUID } from "node:crypto";
 import { Router, type NextFunction, type Request, type Response } from "express";
 import { z } from "zod";
-import { and, asc, desc, eq, inArray, isNull, or, notInArray, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, ne, or, notInArray, sql, type SQL } from "drizzle-orm";
 import type { Db } from "@tickernelz/wardmote-db";
 import type { ChatChannelService } from "../services/chat-channels.js";
 import {
@@ -6811,10 +6811,13 @@ export function issueRoutes(
       : [...new Set(current)];
   }
 
-  async function findCurrentSerializedWatchdogChild(parent: {
-    id: string;
-    companyId: string;
-  }) {
+  async function findCurrentSerializedWatchdogChild(
+    parent: {
+      id: string;
+      companyId: string;
+    },
+    watchdogParentIssueId: string | null,
+  ) {
     const children = await db
       .select({
         id: issueRows.id,
@@ -6825,6 +6828,9 @@ export function issueRoutes(
         and(
           eq(issueRows.companyId, parent.companyId),
           eq(issueRows.parentId, parent.id),
+          watchdogParentIssueId
+            ? ne(issueRows.id, watchdogParentIssueId)
+            : undefined,
           inArray(issueRows.status, [
             "todo",
             "in_progress",
@@ -6842,52 +6848,89 @@ export function issueRoutes(
     return children[0] ?? null;
   }
 
-  async function blockWatchdogParentOnCurrentChild(input: {
-    actor: ReturnType<typeof getActorInfo>;
+  type WatchdogParentBlock = {
+    watchdogParent: { id: string; companyId: string };
+    currentChildIssueId: string;
+    nextBlockedByIssueIds: string[];
+  };
+
+  async function planWatchdogParentBlock(input: {
     watchdogParentIssueId: string | null | undefined;
     currentChildIssueId: string | null | undefined;
-  }) {
-    if (!input.watchdogParentIssueId || !input.currentChildIssueId) return;
+  }): Promise<WatchdogParentBlock | null> {
+    if (!input.watchdogParentIssueId || !input.currentChildIssueId) return null;
     const watchdogParent = await svc.getById(input.watchdogParentIssueId);
     if (
       !watchdogParent ||
       watchdogParent.originKind !== TASK_WATCHDOG_ORIGIN_KIND
     )
-      return;
+      return null;
     if (
       watchdogParent.status !== "in_progress" &&
       watchdogParent.status !== "blocked"
     )
-      return;
+      return null;
 
     const relations = await svc.getRelationSummaries(watchdogParent.id);
-    const nextBlockedByIssueIds = mergeIssueBlockerIds(
-      relations.blockedBy?.map((relation) => relation.id) ?? [],
-      input.currentChildIssueId,
+    return {
+      watchdogParent,
+      currentChildIssueId: input.currentChildIssueId,
+      nextBlockedByIssueIds: mergeIssueBlockerIds(
+        relations.blockedBy?.map((relation) => relation.id) ?? [],
+        input.currentChildIssueId,
+      ),
+    };
+  }
+
+  async function applyWatchdogParentBlock(
+    block: WatchdogParentBlock,
+    actor: ReturnType<typeof getActorInfo>,
+    dbOrTx?: Parameters<typeof svc.update>[2],
+  ) {
+    await svc.update(
+      block.watchdogParent.id,
+      {
+        status: "blocked",
+        blockedByIssueIds: block.nextBlockedByIssueIds,
+        actorAgentId: actor.agentId,
+        actorUserId: actor.actorType === "user" ? actor.actorId : null,
+      },
+      dbOrTx,
     );
-    await svc.update(watchdogParent.id, {
-      status: "blocked",
-      blockedByIssueIds: nextBlockedByIssueIds,
-      actorAgentId: input.actor.agentId,
-      actorUserId:
-        input.actor.actorType === "user" ? input.actor.actorId : null,
-    });
+  }
+
+  async function logWatchdogParentBlock(
+    block: WatchdogParentBlock,
+    actor: ReturnType<typeof getActorInfo>,
+  ) {
+    const { watchdogParent, currentChildIssueId, nextBlockedByIssueIds } = block;
     await logActivity(db, {
       companyId: watchdogParent.companyId,
-      actorType: input.actor.actorType,
-      actorId: input.actor.actorId,
-      agentId: input.actor.agentId,
-      runId: input.actor.runId,
-      agentApiKeyId: input.actor.agentApiKeyId,
+      actorType: actor.actorType,
+      actorId: actor.actorId,
+      agentId: actor.agentId,
+      runId: actor.runId,
+      agentApiKeyId: actor.agentApiKeyId,
       action: "issue.task_watchdog_followups_serialized",
       entityType: "issue",
       entityId: watchdogParent.id,
       details: {
         watchdogParentIssueId: watchdogParent.id,
-        currentChildIssueId: input.currentChildIssueId,
+        currentChildIssueId,
         blockedByIssueIds: nextBlockedByIssueIds,
       },
     });
+  }
+
+  async function blockWatchdogParentOnCurrentChild(input: {
+    actor: ReturnType<typeof getActorInfo>;
+    watchdogParentIssueId: string | null | undefined;
+    currentChildIssueId: string | null | undefined;
+  }) {
+    const block = await planWatchdogParentBlock(input);
+    if (!block) return;
+    await applyWatchdogParentBlock(block, input.actor);
+    await logWatchdogParentBlock(block, input.actor);
   }
 
   function normalizeWatchdogDiscovery(input: unknown): {
@@ -13757,7 +13800,10 @@ export function issueRoutes(
       const serializationContext =
         await resolveWatchdogFollowUpSerializationContext(req, parent);
       const currentSerializedChild = serializationContext
-        ? await findCurrentSerializedWatchdogChild(parent)
+        ? await findCurrentSerializedWatchdogChild(
+            parent,
+            serializationContext.watchdogParentIssueId,
+          )
         : null;
       const executionPolicy = applyActorMonitorScheduledBy(
         await resolveCreatedIssueExecutionPolicy(
@@ -13793,6 +13839,11 @@ export function issueRoutes(
         assigneeAdapterOverrides: createBody.assigneeAdapterOverrides ?? null,
         modelOverride: requestedChildModelOverride,
       });
+      const watchdogParentBlock = await planWatchdogParentBlock({
+        watchdogParentIssueId: serializationContext?.watchdogParentIssueId,
+        currentChildIssueId: currentSerializedChild?.id ?? issueId,
+      });
+      let watchdogParentBlocked = false;
       const { issue, parentBlockerAdded } = await svc.createChild(parent.id, {
         ...childBodyColumns,
         ...(childModelOverride !== undefined
@@ -13821,6 +13872,14 @@ export function issueRoutes(
         actorUserId: actor.actorType === "user" ? actor.actorId : null,
         watchdogActorRunId: actor.runId,
         assertCanReuseIssue: (existing) => assertCanReuseCreatedIssue(req, existing),
+        ...(watchdogParentBlock
+          ? {
+              withinCreateTransaction: async (_child, tx) => {
+                await applyWatchdogParentBlock(watchdogParentBlock, actor, tx);
+                watchdogParentBlocked = true;
+              },
+            }
+          : {}),
       });
       await externalObjectsSvc.syncIssueSafely(issue.id);
 
@@ -13912,11 +13971,9 @@ export function issueRoutes(
           requestedByActorId: actor.actorId,
         });
       }
-      await blockWatchdogParentOnCurrentChild({
-        actor,
-        watchdogParentIssueId: serializationContext?.watchdogParentIssueId,
-        currentChildIssueId: currentSerializedChild?.id ?? issue.id,
-      });
+      if (watchdogParentBlock && watchdogParentBlocked) {
+        await logWatchdogParentBlock(watchdogParentBlock, actor);
+      }
       await queueTaskWatchdogEvaluation(issue, actor.runId);
 
       res.status(201).json(issue);
@@ -14042,7 +14099,10 @@ export function issueRoutes(
       const serializationContext =
         await resolveWatchdogFollowUpSerializationContext(req, sourceIssue);
       const existingSerializedChild = serializationContext
-        ? await findCurrentSerializedWatchdogChild(sourceIssue)
+        ? await findCurrentSerializedWatchdogChild(
+            sourceIssue,
+            serializationContext.watchdogParentIssueId,
+          )
         : null;
       const serializedBlockedChildIds = new Set<string>();
       if (serializationContext) {

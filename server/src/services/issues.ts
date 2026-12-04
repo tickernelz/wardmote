@@ -1975,7 +1975,69 @@ type IssueChildCreateInput = IssueCreateInput & {
   executionWorkspaceInheritanceMode?: "linkage" | "strategy_only";
   actorAgentId?: string | null;
   actorUserId?: string | null;
+  withinCreateTransaction?: (
+    child: { id: string },
+    tx: DbTransaction,
+  ) => Promise<void>;
 };
+
+async function deriveCreatedIssueBlockedReason(
+  tx: DbTransaction,
+  input: {
+    companyId: string;
+    blockedByIssueIds: string[];
+    unblockDescriptor: typeof issues.$inferSelect.unblockDescriptor;
+    authorAgentId: string | null;
+  },
+): Promise<NonNullable<typeof issues.$inferSelect.blockedReason>> {
+  const blockerIds = [...new Set(input.blockedByIssueIds)];
+  const unresolvedBlockers =
+    blockerIds.length === 0
+      ? []
+      : await tx
+          .select({ id: issues.id, identifier: issues.identifier })
+          .from(issues)
+          .where(
+            and(
+              eq(issues.companyId, input.companyId),
+              inArray(issues.id, blockerIds),
+              notInArray(issues.status, ["done", "cancelled"]),
+            ),
+          )
+          .orderBy(asc(issues.issueNumber));
+  const recordedAt = new Date().toISOString();
+  if (unresolvedBlockers.length > 0) {
+    const labels = unresolvedBlockers
+      .map((blocker) => blocker.identifier ?? blocker.id)
+      .join(", ");
+    return {
+      reason: `Waiting on ${labels} to finish.`,
+      suggestion: `Finish or cancel ${labels}. This issue wakes its assignee once every blocker is resolved.`,
+      decisionId: null,
+      authorAgentId: input.authorAgentId,
+      recordedAt,
+    };
+  }
+  const descriptor = input.unblockDescriptor;
+  if (descriptor) {
+    const owner =
+      descriptor.owner === "board"
+        ? "the board"
+        : "agentId" in descriptor.owner
+          ? `agent ${descriptor.owner.agentId}`
+          : `user ${descriptor.owner.userId}`;
+    return {
+      reason: `Waiting on ${owner} to act.`,
+      suggestion: descriptor.action,
+      decisionId: null,
+      authorAgentId: input.authorAgentId,
+      recordedAt,
+    };
+  }
+  throw unprocessable(
+    "Creating a blocked issue requires an unresolved blocker in blockedByIssueIds or an unblockDescriptor",
+  );
+}
 type AcceptedPlanDecompositionInput = {
   acceptedPlanRevisionId: string;
   children: IssueChildCreateInput[];
@@ -9540,6 +9602,7 @@ export function issueService(db: Db) {
         executionWorkspaceInheritanceMode = "linkage",
         actorAgentId,
         actorUserId,
+        withinCreateTransaction,
         ...issueData
       } = data;
       const blockParentUntilDone = blockParentRequested || reviewOfParent === true;
@@ -9561,73 +9624,77 @@ export function issueService(db: Db) {
               parent.executionWorkspaceSettings,
             )
           : null;
-      let child = await issueService(db).create(parent.companyId, {
-        ...issueData,
-        parentId: parent.id,
-        projectId: childProjectId,
-        projectWorkspaceId:
-          issueData.projectWorkspaceId ??
-          (inheritStrategyOnly && childInheritsParentProject
-            ? parent.projectWorkspaceId
-            : undefined),
-        goalId: issueData.goalId ?? parent.goalId,
-        actorResponsibleUserId: issueData.actorResponsibleUserId ?? null,
-        trustExplicitResponsibleUserId:
-          issueData.trustExplicitResponsibleUserId === true,
-        requestDepth: clampIssueRequestDepth(
-          Math.max(
-            clampIssueRequestDepth(parent.requestDepth) + 1,
-            issueData.requestDepth ?? 0,
-          ),
-        ),
-        description: appendAcceptanceCriteriaToDescription(
-          issueData.description,
-          acceptanceCriteria,
-        ),
-        ...(inheritedPreRealizationWorkspaceSettings
-          ? {
-              executionWorkspaceSettings:
-                inheritedPreRealizationWorkspaceSettings,
-            }
-          : {}),
-        ...(inheritStrategyOnly
-          ? { skipExecutionWorkspaceInheritance: true }
-          : { inheritExecutionWorkspaceFromIssueId: parent.id }),
-      });
-
-      if (blockParentUntilDone) {
-        const existingBlockers = await db
-          .select({ blockerIssueId: issueRelations.issueId })
-          .from(issueRelations)
-          .where(
-            and(
-              eq(issueRelations.companyId, parent.companyId),
-              eq(issueRelations.relatedIssueId, parent.id),
-              eq(issueRelations.type, "blocks"),
+      return db.transaction(async (tx) => {
+        let child = await issueService(db).create(parent.companyId, {
+          ...issueData,
+          parentId: parent.id,
+          projectId: childProjectId,
+          projectWorkspaceId:
+            issueData.projectWorkspaceId ??
+            (inheritStrategyOnly && childInheritsParentProject
+              ? parent.projectWorkspaceId
+              : undefined),
+          goalId: issueData.goalId ?? parent.goalId,
+          actorResponsibleUserId: issueData.actorResponsibleUserId ?? null,
+          trustExplicitResponsibleUserId:
+            issueData.trustExplicitResponsibleUserId === true,
+          requestDepth: clampIssueRequestDepth(
+            Math.max(
+              clampIssueRequestDepth(parent.requestDepth) + 1,
+              issueData.requestDepth ?? 0,
             ),
-          );
-        await syncBlockedByIssueIds(
-          parent.id,
-          parent.companyId,
-          [
-            ...new Set([
-              ...existingBlockers.map((row) => row.blockerIssueId),
-              child.id,
-            ]),
-          ],
-          { agentId: actorAgentId ?? null, userId: actorUserId ?? null },
-        );
-        [child] = await withIssueRelationSummaries(
-          parent.companyId,
-          [child],
-          db,
-        );
-      }
+          ),
+          description: appendAcceptanceCriteriaToDescription(
+            issueData.description,
+            acceptanceCriteria,
+          ),
+          ...(inheritedPreRealizationWorkspaceSettings
+            ? {
+                executionWorkspaceSettings:
+                  inheritedPreRealizationWorkspaceSettings,
+              }
+            : {}),
+          ...(inheritStrategyOnly
+            ? { skipExecutionWorkspaceInheritance: true }
+            : { inheritExecutionWorkspaceFromIssueId: parent.id }),
+        }, tx);
 
-      return {
-        issue: child,
-        parentBlockerAdded: Boolean(blockParentUntilDone),
-      };
+        if (blockParentUntilDone) {
+          const existingBlockers = await tx
+            .select({ blockerIssueId: issueRelations.issueId })
+            .from(issueRelations)
+            .where(
+              and(
+                eq(issueRelations.companyId, parent.companyId),
+                eq(issueRelations.relatedIssueId, parent.id),
+                eq(issueRelations.type, "blocks"),
+              ),
+            );
+          await syncBlockedByIssueIds(
+            parent.id,
+            parent.companyId,
+            [
+              ...new Set([
+                ...existingBlockers.map((row) => row.blockerIssueId),
+                child.id,
+              ]),
+            ],
+            { agentId: actorAgentId ?? null, userId: actorUserId ?? null },
+            tx,
+          );
+          [child] = await withIssueRelationSummaries(
+            parent.companyId,
+            [child],
+            tx,
+          );
+        }
+        await withinCreateTransaction?.(child, tx);
+
+        return {
+          issue: child,
+          parentBlockerAdded: Boolean(blockParentUntilDone),
+        };
+      });
     },
 
     decomposeAcceptedPlan: async (
@@ -10505,6 +10572,14 @@ export function issueService(db: Db) {
         if (values.status === "cancelled") {
           values.cancelledAt = new Date();
         }
+        if (values.status === "blocked" && !values.blockedReason) {
+          values.blockedReason = await deriveCreatedIssueBlockedReason(tx, {
+            companyId,
+            blockedByIssueIds: blockedByIssueIds ?? [],
+            unblockDescriptor: values.unblockDescriptor ?? null,
+            authorAgentId: issueData.createdByAgentId ?? null,
+          });
+        }
         Object.assign(
           values,
           buildInitialIssueMonitorFields({
@@ -10782,6 +10857,17 @@ export function issueService(db: Db) {
             description: row.description ?? null,
             assigneeAgentId: row.assigneeAgentId ?? null,
             status: row.status,
+            blockedReason:
+              row.status === "blocked"
+                ? {
+                    reason: "Imported in blocked status.",
+                    suggestion:
+                      "Check the imported blockers, then resolve them or move this issue out of blocked.",
+                    decisionId: null,
+                    authorAgentId: null,
+                    recordedAt: new Date().toISOString(),
+                  }
+                : null,
             priority: row.priority,
             billingCode: row.billingCode ?? null,
             assigneeAdapterOverrides: row.assigneeAdapterOverrides ?? null,
