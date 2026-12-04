@@ -2034,9 +2034,19 @@ async function deriveCreatedIssueBlockedReason(
       recordedAt,
     };
   }
-  throw unprocessable(
-    "Creating a blocked issue requires an unresolved blocker in blockedByIssueIds or an unblockDescriptor",
-  );
+  if (input.authorAgentId) {
+    throw unprocessable(
+      "Agents creating a blocked issue must name an unresolved blocker in blockedByIssueIds or an unblockDescriptor",
+    );
+  }
+  return {
+    reason: "Created in blocked status.",
+    suggestion:
+      "Add the blocking issue or unblock owner, or move this issue out of blocked.",
+    decisionId: null,
+    authorAgentId: null,
+    recordedAt,
+  };
 }
 type AcceptedPlanDecompositionInput = {
   acceptedPlanRevisionId: string;

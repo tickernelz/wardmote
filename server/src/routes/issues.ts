@@ -6854,12 +6854,11 @@ export function issueRoutes(
     nextBlockedByIssueIds: string[];
   };
 
-  async function planWatchdogParentBlock(input: {
-    watchdogParentIssueId: string | null | undefined;
-    currentChildIssueId: string | null | undefined;
-  }): Promise<WatchdogParentBlock | null> {
-    if (!input.watchdogParentIssueId || !input.currentChildIssueId) return null;
-    const watchdogParent = await svc.getById(input.watchdogParentIssueId);
+  async function findBlockableWatchdogParent(
+    watchdogParentIssueId: string | null | undefined,
+  ) {
+    if (!watchdogParentIssueId) return null;
+    const watchdogParent = await svc.getById(watchdogParentIssueId);
     if (
       !watchdogParent ||
       watchdogParent.originKind !== TASK_WATCHDOG_ORIGIN_KIND
@@ -6870,33 +6869,36 @@ export function issueRoutes(
       watchdogParent.status !== "blocked"
     )
       return null;
-
-    const relations = await svc.getRelationSummaries(watchdogParent.id);
-    return {
-      watchdogParent,
-      currentChildIssueId: input.currentChildIssueId,
-      nextBlockedByIssueIds: mergeIssueBlockerIds(
-        relations.blockedBy?.map((relation) => relation.id) ?? [],
-        input.currentChildIssueId,
-      ),
-    };
+    return watchdogParent;
   }
 
-  async function applyWatchdogParentBlock(
-    block: WatchdogParentBlock,
-    actor: ReturnType<typeof getActorInfo>,
-    dbOrTx?: Parameters<typeof svc.update>[2],
-  ) {
+  async function applyWatchdogParentBlock(input: {
+    watchdogParent: WatchdogParentBlock["watchdogParent"];
+    currentChildIssueId: string;
+    existingBlockerIds: string[];
+    actor: ReturnType<typeof getActorInfo>;
+    dbOrTx?: Parameters<typeof svc.update>[2];
+  }): Promise<WatchdogParentBlock> {
+    const nextBlockedByIssueIds = mergeIssueBlockerIds(
+      input.existingBlockerIds,
+      input.currentChildIssueId,
+    );
     await svc.update(
-      block.watchdogParent.id,
+      input.watchdogParent.id,
       {
         status: "blocked",
-        blockedByIssueIds: block.nextBlockedByIssueIds,
-        actorAgentId: actor.agentId,
-        actorUserId: actor.actorType === "user" ? actor.actorId : null,
+        blockedByIssueIds: nextBlockedByIssueIds,
+        actorAgentId: input.actor.agentId,
+        actorUserId:
+          input.actor.actorType === "user" ? input.actor.actorId : null,
       },
-      dbOrTx,
+      input.dbOrTx,
     );
+    return {
+      watchdogParent: input.watchdogParent,
+      currentChildIssueId: input.currentChildIssueId,
+      nextBlockedByIssueIds,
+    };
   }
 
   async function logWatchdogParentBlock(
@@ -6927,9 +6929,19 @@ export function issueRoutes(
     watchdogParentIssueId: string | null | undefined;
     currentChildIssueId: string | null | undefined;
   }) {
-    const block = await planWatchdogParentBlock(input);
-    if (!block) return;
-    await applyWatchdogParentBlock(block, input.actor);
+    if (!input.currentChildIssueId) return;
+    const watchdogParent = await findBlockableWatchdogParent(
+      input.watchdogParentIssueId,
+    );
+    if (!watchdogParent) return;
+    const relations = await svc.getRelationSummaries(watchdogParent.id);
+    const block = await applyWatchdogParentBlock({
+      watchdogParent,
+      currentChildIssueId: input.currentChildIssueId,
+      existingBlockerIds:
+        relations.blockedBy?.map((relation) => relation.id) ?? [],
+      actor: input.actor,
+    });
     await logWatchdogParentBlock(block, input.actor);
   }
 
@@ -13839,11 +13851,10 @@ export function issueRoutes(
         assigneeAdapterOverrides: createBody.assigneeAdapterOverrides ?? null,
         modelOverride: requestedChildModelOverride,
       });
-      const watchdogParentBlock = await planWatchdogParentBlock({
-        watchdogParentIssueId: serializationContext?.watchdogParentIssueId,
-        currentChildIssueId: currentSerializedChild?.id ?? issueId,
-      });
-      let watchdogParentBlocked = false;
+      const watchdogParent = await findBlockableWatchdogParent(
+        serializationContext?.watchdogParentIssueId,
+      );
+      const appliedWatchdogParentBlocks: WatchdogParentBlock[] = [];
       const { issue, parentBlockerAdded } = await svc.createChild(parent.id, {
         ...childBodyColumns,
         ...(childModelOverride !== undefined
@@ -13872,11 +13883,28 @@ export function issueRoutes(
         actorUserId: actor.actorType === "user" ? actor.actorId : null,
         watchdogActorRunId: actor.runId,
         assertCanReuseIssue: (existing) => assertCanReuseCreatedIssue(req, existing),
-        ...(watchdogParentBlock
+        ...(watchdogParent
           ? {
-              withinCreateTransaction: async (_child, tx) => {
-                await applyWatchdogParentBlock(watchdogParentBlock, actor, tx);
-                watchdogParentBlocked = true;
+              withinCreateTransaction: async (child, tx) => {
+                const existingBlockers = await tx
+                  .select({ id: issueRelations.issueId })
+                  .from(issueRelations)
+                  .where(
+                    and(
+                      eq(issueRelations.companyId, watchdogParent.companyId),
+                      eq(issueRelations.relatedIssueId, watchdogParent.id),
+                      eq(issueRelations.type, "blocks"),
+                    ),
+                  );
+                appliedWatchdogParentBlocks.push(
+                  await applyWatchdogParentBlock({
+                    watchdogParent,
+                    currentChildIssueId: currentSerializedChild?.id ?? child.id,
+                    existingBlockerIds: existingBlockers.map((row) => row.id),
+                    actor,
+                    dbOrTx: tx,
+                  }),
+                );
               },
             }
           : {}),
@@ -13971,8 +13999,8 @@ export function issueRoutes(
           requestedByActorId: actor.actorId,
         });
       }
-      if (watchdogParentBlock && watchdogParentBlocked) {
-        await logWatchdogParentBlock(watchdogParentBlock, actor);
+      for (const block of appliedWatchdogParentBlocks) {
+        await logWatchdogParentBlock(block, actor);
       }
       await queueTaskWatchdogEvaluation(issue, actor.runId);
 

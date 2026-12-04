@@ -585,7 +585,7 @@ describeEmbeddedPostgres("issue watchdog routes", () => {
     expect(children).toEqual([]);
   });
 
-  it("records why a created issue starts blocked and rejects a blocked create without a blocker", async () => {
+  it("records why a created issue starts blocked", async () => {
     const companyId = await seedCompany();
     const blockerId = await seedIssue(companyId, { title: "Blocker", identifier: "WDOG-7" });
     const app = createApp(companyId);
@@ -599,15 +599,34 @@ describeEmbeddedPostgres("issue watchdog routes", () => {
       decisionId: null,
     });
 
-    const unexplained = await request(app)
+    const boardBlocked = await request(app)
       .post(`/api/companies/${companyId}/issues`)
-      .send({ title: "Blocked by nothing", status: "blocked" });
-    expect(unexplained.status, JSON.stringify(unexplained.body)).toBe(422);
-    const rows = await db
-      .select({ id: issues.id })
-      .from(issues)
-      .where(and(eq(issues.companyId, companyId), eq(issues.title, "Blocked by nothing")));
-    expect(rows).toEqual([]);
+      .send({ title: "Board blocked task", status: "blocked" });
+    expect(boardBlocked.status, JSON.stringify(boardBlocked.body)).toBe(201);
+    expect(boardBlocked.body).toMatchObject({
+      status: "blocked",
+      blockedReason: { reason: "Created in blocked status.", authorAgentId: null },
+    });
+  });
+
+  it("rejects an agent blocked create without an unresolved blocker and leaves nothing", async () => {
+    const companyId = await seedCompany();
+    const agentId = await seedAgent(companyId, { name: "Creator" });
+    const doneBlockerId = await seedIssue(companyId, { title: "Done blocker", status: "done" });
+    const app = createApp(companyId, { type: "agent", agentId, companyId, source: "agent_key" });
+
+    for (const body of [
+      { title: "Agent blocked by nothing", status: "blocked" },
+      { title: "Agent blocked by done work", status: "blocked", blockedByIssueIds: [doneBlockerId] },
+    ]) {
+      const res = await request(app).post(`/api/companies/${companyId}/issues`).send(body);
+      expect(res.status, JSON.stringify(res.body)).toBe(422);
+      const rows = await db
+        .select({ id: issues.id })
+        .from(issues)
+        .where(and(eq(issues.companyId, companyId), eq(issues.title, body.title)));
+      expect(rows).toEqual([]);
+    }
   });
 
   it("routes watchdog-discovered product bugs outside the watched source tree with evidence links", async () => {

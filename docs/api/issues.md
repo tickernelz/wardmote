@@ -59,6 +59,8 @@ POST /api/companies/{companyId}/issues
 }
 ```
 
+An issue created with `status: "blocked"` (on this route or `POST /api/issues/{issueId}/children`) always gets a `blockedReason`: it names the unresolved issues in `blockedByIssueIds`, or else the `unblockDescriptor` owner. Blockers that are already `done` or `cancelled` do not count. An agent that creates a blocked issue with neither gets `422` and nothing is created; a board user gets the generic reason "Created in blocked status.". The child route creates the child, its blockers, and the parent blocker in one transaction: a `422` means no child exists.
+
 ## Update Issue
 
 ```
