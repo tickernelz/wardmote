@@ -4,12 +4,11 @@ import os from "node:os";
 import path from "node:path";
 import { eq, inArray } from "drizzle-orm";
 import { agents, heartbeatRuns, issues, type Db } from "@tickernelz/wardmote-db";
-import type { DiskGuardConfig } from "@tickernelz/wardmote-shared";
+import { HEARTBEAT_RUN_STATUSES, type DiskGuardConfig } from "@tickernelz/wardmote-shared";
 import { resolveWardmoteInstanceRootForAdapter } from "@tickernelz/wardmote-adapter-utils/server-utils";
 import { readTempOwnerMarker, resolveTempFallbackRoot } from "@tickernelz/wardmote-adapter-utils/temp-space";
 import { logger } from "../middleware/logger.js";
 import { logActivity } from "./activity-log.js";
-import { isHeartbeatRunTerminalStatus } from "./heartbeat/run-lifecycle.js";
 import { isProcessGroupAlive } from "./local-service-supervisor.js";
 import { RUNTIME_TEMP_DIR_PREFIX, SCRATCH_DIR_PREFIX, readHeartbeatRunScratchMarker } from "./run-scratch.js";
 
@@ -19,8 +18,15 @@ const HOUR_MS = 60 * MINUTE_MS;
 const TOP_CONSUMER_COUNT = 10;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const OWNED_PREFIXES = [SCRATCH_DIR_PREFIX, RUNTIME_TEMP_DIR_PREFIX, "wardmote-"];
+const ACTIVE_RUN_STATUSES = new Set<string>(["queued", "running"]);
+const KNOWN_RUN_STATUSES = new Set<string>(HEARTBEAT_RUN_STATUSES);
 
 export type TempSpaceLevel = "ok" | "warning";
+
+/** An unknown status stays live so a new lifecycle state never loses its scratch by accident. */
+export function isTempOwnerRunFinished(status: string): boolean {
+  return KNOWN_RUN_STATUSES.has(status) && !ACTIVE_RUN_STATUSES.has(status);
+}
 
 export type TempRunState = {
   status: string;
@@ -202,7 +208,7 @@ export async function sweepStaleTempDirs(input: {
         continue;
       }
       remove = now.getTime() - entry.mtimeMs >= orphanAgeMs;
-    } else if (!isHeartbeatRunTerminalStatus(run.status)) {
+    } else if (!isTempOwnerRunFinished(run.status)) {
       remove = false;
     } else {
       const finishedAgoMs = run.finishedAt ? now.getTime() - run.finishedAt.getTime() : Number.POSITIVE_INFINITY;
@@ -246,7 +252,7 @@ export async function listTopTempConsumers(input: {
       runId: owner?.runId ?? null,
       agentName: run?.agentName ?? null,
       issueIdentifier: owner?.issueIdentifier ?? run?.issueIdentifier ?? null,
-      live: run ? !isHeartbeatRunTerminalStatus(run.status) : false,
+      live: run ? !isTempOwnerRunFinished(run.status) : false,
       overRunLimit: owner !== null && entry.bytes > input.runLimitBytes,
     };
   });

@@ -127,6 +127,20 @@ describe("sweepStaleTempDirs", () => {
     expect(await exists(stale)).toBe(false);
   });
 
+  it("removes a scheduled-retry run's dir once it finished, and keeps one whose status is unknown", async () => {
+    const retried = await scratchDir("pcr-77777777-aaaaaa", "77777777-7777-4777-8777-777777777777");
+    const unknown = await scratchDir("pcr-88888888-aaaaaa", "88888888-8888-4888-8888-888888888888");
+    const loadRuns = async () => new Map([
+      ["77777777-7777-4777-8777-777777777777", { status: "scheduled_retry", finishedAt: new Date(NOW.getTime() - 10 * 60 * 1000), processGroupId: null, agentName: null, issueIdentifier: null }],
+      ["88888888-8888-4888-8888-888888888888", { status: "waiting_for_input", finishedAt: null, processGroupId: null, agentName: null, issueIdentifier: null }],
+    ]);
+
+    await sweepStaleTempDirs({ roots: [root], instanceRoot, loadRuns, now: NOW, isProcessGroupAlive: () => false });
+
+    expect(await exists(retried)).toBe(false);
+    expect(await exists(unknown)).toBe(true);
+  });
+
   it("removes adapter temp dirs that carry the run owner marker", async () => {
     const overlay = path.join(root, "wardmote-omp-overlay-xyz");
     await fs.mkdir(overlay);
