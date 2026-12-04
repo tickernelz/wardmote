@@ -6,6 +6,7 @@ import {
   TempSpaceUnavailableError,
   isTempSpaceError,
   makeTempDir,
+  readTempOwnerMarker,
 } from "./temp-space.js";
 
 function edquot(): NodeJS.ErrnoException {
@@ -117,6 +118,17 @@ describe("makeTempDir", () => {
     expect(error).toBeInstanceOf(TempSpaceUnavailableError);
     expect(error).toMatchObject({ code: "scratch_unavailable" });
     expect(isTempSpaceError(error)).toBe(true);
+  });
+});
+
+describe("makeTempDir owner marker", () => {
+  it("marks a run-owned directory with the run and instance before populating it", async () => {
+    const env = { WARDMOTE_HOME: path.join(base, "home"), WARDMOTE_INSTANCE_ID: "default" };
+    const result = await makeTempDir("wardmote-omp-overlay-", undefined, { primaryRoot, fallbackRoot, minFreeBytes: 0, env, ownerRunId: "run-1" });
+    await expect(readTempOwnerMarker(result.dir)).resolves.toMatchObject({
+      runId: "run-1",
+      instanceRoot: path.join(base, "home", "instances", "default"),
+    });
   });
 });
 

@@ -1,12 +1,12 @@
 import { AlertTriangle } from "lucide-react";
 import type { DiskSpaceHealth, HealthWarning } from "../api/health";
 
-const SHOWN_WARNING_CODES = new Set(["disk_space_low", "database_backup_skipped_low_disk"]);
+const SHOWN_WARNING_CODES = new Set(["disk_space_low", "database_backup_skipped_low_disk", "temp_space_low"]);
 
 export function DiskSpaceBanner({ diskSpace, warnings }: { diskSpace?: DiskSpaceHealth; warnings?: HealthWarning[] }) {
   const shown = (warnings ?? []).filter((warning) => SHOWN_WARNING_CODES.has(warning.code));
   const critical = diskSpace?.level === "emergency";
-  const title = critical ? "Disk space critical" : "Disk space low";
+  const title = critical ? "Disk space critical" : shown.every((warning) => warning.code === "temp_space_low") ? "Temporary space low" : "Disk space low";
   return (
     <>
       <div className="sr-only" aria-live={critical ? "assertive" : "polite"} aria-atomic="true">

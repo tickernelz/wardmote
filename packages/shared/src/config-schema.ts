@@ -133,6 +133,10 @@ export const diskGuardConfigSchema = z.object({
   ompBlobDir: z.string().optional(),
   ompAgentDir: z.string().optional(),
   ompSessionSweep: z.boolean().optional(),
+  tempWarnUsedPercent: z.number().min(0).max(100).default(70),
+  tempWarnFreeGb: z.number().min(0).default(4),
+  tempRunMaxGb: z.number().min(0).default(8),
+  tempSweepIntervalMinutes: z.number().int().min(1).max(24 * 60).default(30),
 }).passthrough().prefault({});
 
 export const runLogsConfigSchema = z.object({
