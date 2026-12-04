@@ -16,6 +16,7 @@ const GB = 1024 ** 3;
 const MINUTE_MS = 60 * 1000;
 const HOUR_MS = 60 * MINUTE_MS;
 const TOP_CONSUMER_COUNT = 10;
+const MEASURE_CONCURRENCY = 4;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const OWNED_PREFIXES = [SCRATCH_DIR_PREFIX, RUNTIME_TEMP_DIR_PREFIX, "wardmote-"];
 const ACTIVE_RUN_STATUSES = new Set<string>(["queued", "running"]);
@@ -31,6 +32,7 @@ export type TempRunState = {
   status: string;
   finishedAt: Date | null;
   processGroupId: number | null;
+  companyId: string | null;
   agentName: string | null;
   issueIdentifier: string | null;
 };
@@ -55,6 +57,7 @@ export type TempConsumer = {
   path: string;
   bytes: number;
   runId: string | null;
+  companyId: string | null;
   agentName: string | null;
   issueIdentifier: string | null;
   live: boolean;
@@ -68,8 +71,26 @@ export type TempSpaceStatus = {
   totalBytes: number;
   usedPercent: number;
   checkedAt: string;
+  consumersMeasuredAt: string | null;
   topConsumers: TempConsumer[];
   lastSweep: TempSweepResult | null;
+};
+
+export type TempSpaceSummary = {
+  level: TempSpaceLevel;
+  path: string;
+  freeBytes: number;
+  totalBytes: number;
+  usedPercent: number;
+  checkedAt: string;
+  swept: TempSweepResult | null;
+};
+
+export type TempCompanyReport = TempSpaceSummary & {
+  companyId: string;
+  message: string;
+  consumers: TempConsumer[];
+  otherCompanyBytes: number;
 };
 
 type TempGuardConfig = Pick<
@@ -92,16 +113,55 @@ function formatBytes(bytes: number) {
   return bytes >= GB ? `${(bytes / GB).toFixed(1)} GB` : `${Math.round(bytes / 1024 ** 2)} MB`;
 }
 
-export function describeTempSpace(status: Pick<TempSpaceStatus, "level" | "path" | "freeBytes" | "totalBytes" | "usedPercent" | "topConsumers">) {
-  const space = `${formatBytes(status.freeBytes)} free of ${formatBytes(status.totalBytes)} (${status.usedPercent.toFixed(1)}% used) on ${status.path}`;
-  if (status.level === "ok") return `Temporary space back to normal: ${space}.`;
-  const users = status.topConsumers.slice(0, 5).map((consumer) => {
+function spaceSentence(space: Pick<TempSpaceSummary, "freeBytes" | "totalBytes" | "usedPercent" | "path">) {
+  return `${formatBytes(space.freeBytes)} free of ${formatBytes(space.totalBytes)} (${space.usedPercent.toFixed(1)}% used) on ${space.path}`;
+}
+
+/** Instance-wide and safe to hand to any actor: numbers only, never another company's run, agent or issue. */
+export function summarizeTempSpace(status: Pick<TempSpaceStatus, "level" | "path" | "freeBytes" | "totalBytes" | "usedPercent" | "checkedAt" | "lastSweep">): TempSpaceSummary {
+  return {
+    level: status.level,
+    path: status.path,
+    freeBytes: status.freeBytes,
+    totalBytes: status.totalBytes,
+    usedPercent: status.usedPercent,
+    checkedAt: status.checkedAt,
+    swept: status.lastSweep,
+  };
+}
+
+export function describeTempSpace(summary: Pick<TempSpaceSummary, "level" | "path" | "freeBytes" | "totalBytes" | "usedPercent">) {
+  const space = spaceSentence(summary);
+  if (summary.level === "ok") return `Temporary space back to normal: ${space}.`;
+  return `Temporary space is running low: ${space}. Runs fall back to disk when it fills; the largest users by run are in the instance activity log and the board notification.`;
+}
+
+/** One company's labels only; another company's runs are reported as a size, never by name. */
+export function describeTempSpaceForCompany(
+  status: Pick<TempSpaceStatus, "level" | "path" | "freeBytes" | "totalBytes" | "usedPercent" | "checkedAt" | "lastSweep" | "topConsumers">,
+  companyId: string,
+): TempCompanyReport {
+  const summary = summarizeTempSpace(status);
+  const consumers = status.topConsumers.filter((consumer) => consumer.companyId === companyId);
+  const otherCompanyBytes = status.topConsumers
+    .filter((consumer) => consumer.companyId !== null && consumer.companyId !== companyId)
+    .reduce((total, consumer) => total + consumer.bytes, 0);
+  const space = spaceSentence(status);
+  const users = consumers.slice(0, 5).map((consumer) => {
     const owner = [consumer.agentName, consumer.issueIdentifier, consumer.runId ? `run ${consumer.runId.slice(0, 8)}` : null]
       .filter(Boolean)
       .join(", ");
     return `${path.basename(consumer.path)} ${formatBytes(consumer.bytes)}${owner ? ` (${owner})` : ""}`;
   });
-  return `Temporary space is running low: ${space}. Runs fall back to disk when it fills.${users.length > 0 ? ` Largest users: ${users.join("; ")}.` : ""}`;
+  const message = status.level === "ok"
+    ? `Temporary space back to normal: ${space}.`
+    : [
+        `Temporary space is running low: ${space}.`,
+        "Runs fall back to disk when it fills.",
+        users.length > 0 ? `Largest users: ${users.join("; ")}.` : "",
+        otherCompanyBytes > 0 ? `Other companies' runs: ${formatBytes(otherCompanyBytes)}.` : "",
+      ].filter(Boolean).join(" ");
+  return { ...summary, companyId, message, consumers, otherCompanyBytes };
 }
 
 export async function measurePathBytes(target: string): Promise<number> {
@@ -124,6 +184,20 @@ export async function measurePathBytes(target: string): Promise<number> {
     }
   }
   return total;
+}
+
+async function measureAll(targets: string[]): Promise<Map<string, number>> {
+  const sizes = new Map<string, number>();
+  let cursor = 0;
+  const workers = Array.from({ length: Math.min(MEASURE_CONCURRENCY, targets.length) }, async () => {
+    while (cursor < targets.length) {
+      const index = cursor;
+      cursor += 1;
+      sizes.set(targets[index]!, await measurePathBytes(targets[index]!));
+    }
+  });
+  await Promise.all(workers);
+  return sizes;
 }
 
 async function readOwner(dir: string): Promise<TempDirOwner | null> {
@@ -235,8 +309,11 @@ export async function listTopTempConsumers(input: {
   limit?: number;
 }): Promise<TempConsumer[]> {
   const entries = await listEntries(input.roots, false);
-  const sized = await Promise.all(entries.map(async (entry) => ({ ...entry, bytes: await measurePathBytes(entry.path) })));
-  const top = sized.sort((a, b) => b.bytes - a.bytes).slice(0, input.limit ?? TOP_CONSUMER_COUNT);
+  const sizes = await measureAll(entries.map((entry) => entry.path));
+  const top = entries
+    .map((entry) => ({ ...entry, bytes: sizes.get(entry.path) ?? 0 }))
+    .sort((a, b) => b.bytes - a.bytes)
+    .slice(0, input.limit ?? TOP_CONSUMER_COUNT);
   const owners = await loadOwners(top.filter((entry) => entry.isDirectory).map((entry) => entry.path));
   const runIds = [...new Set([...owners.values()].map((owner) => owner.runId))];
   const runs = runIds.length > 0 ? await input.loadRuns(runIds) : new Map<string, TempRunState>();
@@ -247,6 +324,7 @@ export async function listTopTempConsumers(input: {
       path: entry.path,
       bytes: entry.bytes,
       runId: owner?.runId ?? null,
+      companyId: run?.companyId ?? null,
       agentName: run?.agentName ?? null,
       issueIdentifier: owner?.issueIdentifier ?? run?.issueIdentifier ?? null,
       live: run ? !isTempOwnerRunFinished(run.status) : false,
@@ -265,6 +343,7 @@ export function loadTempRunsFromDb(db: Db): LoadTempRuns {
         status: heartbeatRuns.status,
         finishedAt: heartbeatRuns.finishedAt,
         processGroupId: heartbeatRuns.processGroupId,
+        companyId: heartbeatRuns.companyId,
         agentName: agents.name,
         issueIdentifier: issues.identifier,
       })
@@ -276,6 +355,7 @@ export function loadTempRunsFromDb(db: Db): LoadTempRuns {
       status: row.status,
       finishedAt: row.finishedAt,
       processGroupId: row.processGroupId,
+      companyId: row.companyId,
       agentName: row.agentName,
       issueIdentifier: row.issueIdentifier,
     }]));
@@ -305,11 +385,13 @@ export function tempSpaceGuardService(db: Db, options: TempSpaceGuardOptions) {
   const loadRuns = options.loadRuns ?? loadTempRunsFromDb(db);
   const statfs = options.statfs ?? readSpace;
   const now = options.now ?? (() => new Date());
+  const measureEveryMs = config.tempSweepIntervalMinutes * MINUTE_MS;
   let status: TempSpaceStatus | null = null;
   let lastSweepAtMs = Number.NEGATIVE_INFINITY;
+  let lastMeasureAtMs = Number.NEGATIVE_INFINITY;
   let active: Promise<TempSpaceStatus | null> | null = null;
 
-  async function recordActivity(action: string, details: Record<string, unknown>) {
+  async function recordActivity(action: string, build: (companyId: string) => Record<string, unknown>) {
     try {
       for (const companyId of await options.listCompanyIds()) {
         await logActivity(db, {
@@ -319,7 +401,7 @@ export function tempSpaceGuardService(db: Db, options: TempSpaceGuardOptions) {
           action,
           entityType: "instance_settings",
           entityId: "default",
-          details,
+          details: build(companyId),
         });
       }
     } catch (err) {
@@ -338,20 +420,22 @@ export function tempSpaceGuardService(db: Db, options: TempSpaceGuardOptions) {
     }
     const levelBefore = assessTempSpace(reading, config);
     let lastSweep = status?.lastSweep ?? null;
-    const sweepDue = at.getTime() - lastSweepAtMs >= config.tempSweepIntervalMinutes * MINUTE_MS || levelBefore === "warning";
+    const sweepDue = at.getTime() - lastSweepAtMs >= measureEveryMs || levelBefore === "warning";
     if (sweepDue) {
       lastSweepAtMs = at.getTime();
       lastSweep = await sweepStaleTempDirs({ roots, instanceRoot, loadRuns, now: at });
       logger.info({ tempSweep: lastSweep }, "run temp directory sweep");
       if (lastSweep.removed > 0) {
         reading = statfs(primaryRoot);
-        await recordActivity("instance.temp_space.swept", { path: primaryRoot, ...lastSweep });
+        await recordActivity("instance.temp_space.swept", () => ({ path: primaryRoot, ...lastSweep }));
       }
     }
     const level = assessTempSpace(reading, config);
-    const topConsumers = level === "warning"
+    const measureDue = level === "warning" && (status?.level !== "warning" || at.getTime() - lastMeasureAtMs >= measureEveryMs);
+    const topConsumers = measureDue
       ? await listTopTempConsumers({ roots, loadRuns, runLimitBytes: config.tempRunMaxGb * GB })
-      : [];
+      : status?.topConsumers ?? [];
+    if (measureDue) lastMeasureAtMs = at.getTime();
     const previousLevel = status?.level ?? "ok";
     status = {
       level,
@@ -360,19 +444,23 @@ export function tempSpaceGuardService(db: Db, options: TempSpaceGuardOptions) {
       totalBytes: reading.totalBytes,
       usedPercent: reading.totalBytes > 0 ? ((reading.totalBytes - reading.freeBytes) / reading.totalBytes) * 100 : 0,
       checkedAt: at.toISOString(),
+      consumersMeasuredAt: measureDue ? at.toISOString() : status?.consumersMeasuredAt ?? null,
       topConsumers,
       lastSweep,
     };
     if (level !== previousLevel) {
-      const message = describeTempSpace(status);
-      logger.warn({ tempSpace: { ...status, previousLevel } }, message);
-      await recordActivity(level === "warning" ? "instance.temp_space.low" : "instance.temp_space.ok", {
-        path: primaryRoot,
-        freeBytes: reading.freeBytes,
-        totalBytes: reading.totalBytes,
-        usedPercent: Number(status.usedPercent.toFixed(2)),
-        topConsumers,
-        message,
+      logger.warn({ tempSpace: summarizeTempSpace(status), previousLevel }, describeTempSpace(status));
+      await recordActivity(level === "warning" ? "instance.temp_space.low" : "instance.temp_space.ok", (companyId) => {
+        const report = describeTempSpaceForCompany(status!, companyId);
+        return {
+          path: primaryRoot,
+          freeBytes: report.freeBytes,
+          totalBytes: report.totalBytes,
+          usedPercent: Number(report.usedPercent.toFixed(2)),
+          consumers: report.consumers,
+          otherCompanyBytes: report.otherCompanyBytes,
+          message: report.message,
+        };
       });
     }
     return status;

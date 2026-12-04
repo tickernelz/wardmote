@@ -7,7 +7,10 @@ import { TEMP_OWNER_MARKER } from "@tickernelz/wardmote-adapter-utils/temp-space
 import { HEARTBEAT_RUN_SCRATCH_MARKER } from "./run-scratch.js";
 import {
   assessTempSpace,
+  describeTempSpace,
+  describeTempSpaceForCompany,
   listTopTempConsumers,
+  summarizeTempSpace,
   sweepStaleTempDirs,
   tempSpaceGuardService,
   type TempRunState,
@@ -15,6 +18,7 @@ import {
 
 const NOW = new Date("2026-12-04T12:00:00.000Z");
 const HOUR = 60 * 60 * 1000;
+const GB = 1024 ** 3;
 const RUN = {
   finished: "11111111-1111-4111-8111-111111111111",
   live: "22222222-2222-4222-8222-222222222222",
@@ -29,8 +33,8 @@ let root: string;
 let instanceRoot: string;
 
 function runs(): Map<string, TempRunState> {
-  const row = (status: string, finishedAt: Date | null, processGroupId: number | null): TempRunState => ({
-    status, finishedAt, processGroupId, agentName: "Raka (OSS Dev)", issueIdentifier: "ZHA-9177",
+  const row = (status: string, finishedAt: Date | null, processGroupId: number | null, companyId = "company-1"): TempRunState => ({
+    status, finishedAt, processGroupId, companyId, agentName: "Raka (OSS Dev)", issueIdentifier: "ZHA-9177",
   });
   return new Map([
     [RUN.finished, row("failed", new Date(NOW.getTime() - 5 * 60 * 1000), null)],
@@ -117,6 +121,15 @@ describe("sweepStaleTempDirs", () => {
     expect(result).toMatchObject({ removed: 1, foreign: 2, unowned: 1 });
   });
 
+  it("keeps a foreign instance's dir even when this database knows that run and it finished", async () => {
+    const foreign = await scratchDir("pcr-11111111-fffffff", RUN.finished, { instance: path.join(base, "other", "instances", "clone"), ageMs: 72 * HOUR });
+
+    const result = await sweepStaleTempDirs({ roots: [root], instanceRoot, loadRuns: async () => runs(), now: NOW, isProcessGroupAlive: () => false });
+
+    expect(await exists(foreign)).toBe(true);
+    expect(result).toMatchObject({ removed: 0, foreign: 1 });
+  });
+
   it("removes this instance's dirs for a deleted run only after a day", async () => {
     const fresh = await scratchDir("pcr-55555555-aaaaaa", RUN.deleted, { ageMs: HOUR });
     const stale = await scratchDir("pcr-55555555-bbbbbb", RUN.deleted, { ageMs: 25 * HOUR });
@@ -131,8 +144,8 @@ describe("sweepStaleTempDirs", () => {
     const retried = await scratchDir("pcr-77777777-aaaaaa", "77777777-7777-4777-8777-777777777777");
     const unknown = await scratchDir("pcr-88888888-aaaaaa", "88888888-8888-4888-8888-888888888888");
     const loadRuns = async () => new Map([
-      ["77777777-7777-4777-8777-777777777777", { status: "scheduled_retry", finishedAt: new Date(NOW.getTime() - 10 * 60 * 1000), processGroupId: null, agentName: null, issueIdentifier: null }],
-      ["88888888-8888-4888-8888-888888888888", { status: "waiting_for_input", finishedAt: null, processGroupId: null, agentName: null, issueIdentifier: null }],
+      ["77777777-7777-4777-8777-777777777777", { status: "scheduled_retry", finishedAt: new Date(NOW.getTime() - 10 * 60 * 1000), processGroupId: null, companyId: "company-1", agentName: null, issueIdentifier: null }],
+      ["88888888-8888-4888-8888-888888888888", { status: "waiting_for_input", finishedAt: null, processGroupId: null, companyId: "company-1", agentName: null, issueIdentifier: null }],
     ]);
 
     await sweepStaleTempDirs({ roots: [root], instanceRoot, loadRuns, now: NOW, isProcessGroupAlive: () => false });
@@ -169,6 +182,39 @@ describe("listTopTempConsumers", () => {
   });
 });
 
+describe("company scoping", () => {
+  const status = {
+    level: "warning" as const, path: "/tmp", freeBytes: 8 * GB, totalBytes: 32 * GB, usedPercent: 75,
+    checkedAt: NOW.toISOString(), consumersMeasuredAt: NOW.toISOString(), lastSweep: null,
+    topConsumers: [
+      { path: "/tmp/pcr-aaaaaaaa-xxxxxx", bytes: 3 * GB, runId: "aaaaaaaa-1111-4111-8111-111111111111", companyId: "company-1", agentName: "Raka (OSS Dev)", issueIdentifier: "ZHA-9177", live: true, overRunLimit: false },
+      { path: "/tmp/pcr-bbbbbbbb-xxxxxx", bytes: 2 * GB, runId: "bbbbbbbb-1111-4111-8111-111111111111", companyId: "company-2", agentName: "Wira (Support)", issueIdentifier: "ZHA-9056", live: true, overRunLimit: false },
+      { path: "/tmp/zha9123-probe", bytes: 1 * GB, runId: null, companyId: null, agentName: null, issueIdentifier: null, live: false, overRunLimit: false },
+    ],
+  };
+
+  it("never puts another company's run, agent or issue into a company report", () => {
+    const report = describeTempSpaceForCompany(status, "company-1");
+
+    expect(report.consumers.map((consumer) => consumer.companyId)).toEqual(["company-1"]);
+    expect(report.message).toContain("Raka (OSS Dev)");
+    expect(report.message).not.toContain("Wira");
+    expect(report.message).not.toContain("ZHA-9056");
+    expect(report.otherCompanyBytes).toBe(2 * GB);
+  });
+
+  it("keeps the instance-wide summary free of every run label", () => {
+    const summary = summarizeTempSpace(status);
+    const serialized = JSON.stringify(summary);
+
+    expect(summary).toMatchObject({ level: "warning", usedPercent: 75 });
+    expect(serialized).not.toContain("Raka");
+    expect(serialized).not.toContain("ZHA-9177");
+    expect(serialized).not.toContain("pcr-");
+    expect(describeTempSpace(summary)).not.toContain("Raka");
+  });
+});
+
 describe("tempSpaceGuardService", () => {
   const config = { enabled: true, intervalMinutes: 5, tempWarnUsedPercent: 70, tempWarnFreeGb: 4, tempRunMaxGb: 8, tempSweepIntervalMinutes: 30 };
 
@@ -191,6 +237,34 @@ describe("tempSpaceGuardService", () => {
     expect(status?.topConsumers[0]).toMatchObject({ runId: RUN.live, agentName: "Raka (OSS Dev)" });
     expect(status?.lastSweep).toMatchObject({ removed: 1 });
     expect(await exists(finished)).toBe(false);
+  });
+
+  it("measures the largest users once per sweep interval while space stays low", async () => {
+    let now = NOW;
+    const measured: string[] = [];
+    const guard = tempSpaceGuardService({} as Db, {
+      config,
+      roots: [root],
+      instanceRoot,
+      loadRuns: async () => runs(),
+      listCompanyIds: async () => [],
+      statfs: () => ({ freeBytes: 8 * 1024 ** 3, totalBytes: 32 * 1024 ** 3 }),
+      now: () => now,
+    });
+    await scratchDir("pcr-22222222-cccccc", RUN.live, { bytes: 1024 * 1024 });
+
+    const first = await guard.tick();
+    measured.push(first!.consumersMeasuredAt!);
+    for (const minutes of [5, 10]) {
+      now = new Date(NOW.getTime() + minutes * 60 * 1000);
+      await guard.tick();
+      measured.push((await guard.tick())!.consumersMeasuredAt!);
+    }
+    expect(new Set(measured).size).toBe(1);
+    now = new Date(NOW.getTime() + 31 * 60 * 1000);
+    const later = await guard.tick();
+    expect(later!.consumersMeasuredAt).toBe(now.toISOString());
+    expect(later!.topConsumers[0]).toMatchObject({ companyId: "company-1" });
   });
 
   it("stays quiet with room to spare and skips sweeping until the sweep interval passes", async () => {

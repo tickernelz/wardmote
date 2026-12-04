@@ -22,7 +22,7 @@ import {
 } from "../services/database-backup-health.js";
 import { instanceSettingsService } from "../services/instance-settings.js";
 import { describeDiskSpace, type DiskSpaceStatus } from "../services/disk-guard.js";
-import { describeTempSpace, type TempSpaceStatus } from "../services/temp-space-guard.js";
+import { describeTempSpace, summarizeTempSpace, type TempSpaceStatus } from "../services/temp-space-guard.js";
 import { isManagedWorkspaceInstance, resolveWorkspaceReadiness } from "../services/workspace-readiness.js";
 import {
   resolveWorkspaceReadinessLocalToken,
@@ -356,7 +356,8 @@ export function healthRoutes(
     const diskWarning = diskSpace && diskSpace.level !== "ok"
       ? { code: "disk_space_low" as const, message: describeDiskSpace(diskSpace) }
       : null;
-    const tempSpace = opts.tempSpaceStatus?.() ?? null;
+    const tempStatus = opts.tempSpaceStatus?.() ?? null;
+    const tempSpace = tempStatus ? summarizeTempSpace(tempStatus) : null;
     const tempWarning = tempSpace && tempSpace.level !== "ok"
       ? { code: "temp_space_low" as const, message: describeTempSpace(tempSpace) }
       : null;
